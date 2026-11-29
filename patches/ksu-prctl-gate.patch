@@ -1,32 +1,40 @@
 diff --git a/KernelSU-Next/kernel/supercall/supercall.c b/KernelSU-Next/kernel/supercall/supercall.c
-index 41bf061b..1c00415e 100644
 --- a/KernelSU-Next/kernel/supercall/supercall.c
 +++ b/KernelSU-Next/kernel/supercall/supercall.c
-@@ -199,6 +199,9 @@ extern uint32_t ksuver_override;
+@@ -23,6 +23,7 @@
+ #include "klog.h" // IWYU pragma: keep
+ #include "manager/manager_identity.h"
+ #include "manager/throne_tracker.h"
++#include "policy/allowlist.h"
+ 
+ #include "sulog/event.h"
+ 
+@@ -199,6 +200,9 @@
   */
  long ksu_get_crown_diag(unsigned long arg3, unsigned long arg4, unsigned long arg5)
  {
-+	if (!is_manager())
++	if (!is_manager() && current_uid().val != 0)
 +		return -ENOSYS;
 +
  	u32 version = KERNEL_SU_VERSION;
  	int __user *u_version = (int __user *)arg3;
  	int __user *u_diag = (int __user *)arg4;
-@@ -291,6 +294,9 @@ long ksu_handle_prctl(int option, unsigned long arg2, unsigned long arg3,
+@@ -291,6 +295,9 @@
  
  	/* arg2 == 2: get_info_legacy path (version + flags) */
  	if (arg2 == 2) {
-+		if (!is_manager())
++		if (!is_manager() && current_uid().val != 0)
 +			return -ENOSYS;
 +
  		u32 version = KERNEL_SU_VERSION;
  		u32 flags = 0;
  		int __user *u_version = (int __user *)arg3;
-@@ -632,6 +638,8 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user
+@@ -650,6 +657,9 @@
  
  	// Check if this is a request to install KSU fd
  	if (magic2 == KSU_INSTALL_MAGIC2) {
-+		if (current_uid().val != 0 && !is_manager())
++		if (current_uid().val != 0 && !is_manager() &&
++		    !ksu_is_allow_uid_for_current(current_uid().val))
 +			return 0;
  		// Trigger throne_tracker on first FD request (after /data is mounted)
  		// Build408: max 1/s — jeder uid-0-Prozess (und jede App) kann das

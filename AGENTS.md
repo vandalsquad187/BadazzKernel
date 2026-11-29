@@ -151,6 +151,40 @@ k6a-ctl: separater Repo-Stand mit eigenem `README.md` + `CHANGELOG.md`.
   `/sys/kernel/k6a_gov`); Config/Thresholds/Schedutil/WebUI = **k6a-ctl** (Userspace).
   Details: [`docs/devlog/ctl-companion.md`](docs/devlog/ctl-companion.md).
 
+## Root-Blockade Termux (Build 486) — nachgewiesene Ursachen, Stand 2026-11-29
+
+Vollständiger Report: [`docs/devlog/root-blockade-build486.md`](docs/devlog/root-blockade-build486.md).
+Der Original-Report hatte **4 falsche** Ursachen (SELinux-`transition`, NO_NEW_PRIVS,
+`shell_su_adb_only`, SUSFS-UAPI) — siehe Abschnitt 4 dort. Real:
+
+1. **`patches/ksu-prctl-gate.patch` sperrt den Treiber-FD für jede uid ≠ 0** (primär).
+   Gate in `ksu_handle_sys_reboot()` direkt vor `ksu_handle_fd_request()`:
+   `if (current_uid().val != 0 && !is_manager()) return 0;` → still, kein Log.
+   A/B: uid 0 → `intercepted` + `ksu fd installed: N`; uid 1000/2000/10361/9999 →
+   nur `intercepted`, `fd=-1`. Nicht memcg/cgroup/SELinux — derselbe Prozess
+   `fd=4` als uid 0, `fd=-1` nach `setresuid(10361)`. Dasselbe Patch sperrt zusätzlich
+   `ksu_get_crown_diag()` und `get_info_legacy` (arg2==2) für alle außer den Manager —
+   auch uid 0 → ENOSYS → echter `prctl` liefert `EINVAL` (kein KSU-Blocker,
+   `ksud` nutzt kein prctl). `CONFIG_KSU_DEBUG` ist **aus** (pro Call 1× `intercepted`,
+   10/5 s Ratelimit-Burst).
+2. **`kernel/feature/sucompat.c:343`** —
+   `userspace_stack_buffer("/system/bin/sh", 14)` ohne NUL →
+   `access/stat("/system/bin/su")` = Stack-Garbage = ENOENT ⇒
+   „No su program found on this device". Beweis: Hook feuert (`faccessat: su->sh!`),
+   `os.access('/system/bin/sh')=True`, `os.access('/system/bin/su')=False`,
+   `os.stat(su)`=ENOENT. Nachbarn (`ksud_user_path` etc.) nutzen `sizeof()` korrekt.
+3. **Termux-Profil = `template: system`, `uid: 1000`, `capabilities: []`** →
+   `do_grant_root()` → `escape_with_root_profile()` schreibt `profile->uid` in die
+   Creds ⇒ Root-Shell landet bei uid 1000 ohne Caps ⇒ `/data/adb` (0700 root) = EACCES.
+   Kein Kernel-Fix, Profile im Manager auf uid 0 stellen (Vorbild `bin.mt.plus.canary`
+   mit `use_default: true`).
+
+Patches (im Repo-Layout `KernelSU-Next/…`, mit `patch -p1` geprüft):
+`patches/ksu-prctl-gate.patch` (Bestandsdatei ersetzen: fd-Gate um
+`!ksu_is_allow_uid_for_current(...)` ergänzen, Prctl-Gates um `&& current_uid().val != 0`,
+`#include "policy/allowlist.h"`) und `patches/fix-sucompat-sh-redirect.patch` (14 →
+`sizeof("/system/bin/sh")`).
+
 ## Repo & Docs Layout
 
 | Path | What it is |

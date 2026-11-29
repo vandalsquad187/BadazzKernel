@@ -1,0 +1,12 @@
+diff --git a/KernelSU-Next/kernel/feature/sucompat.c b/KernelSU-Next/kernel/feature/sucompat.c
+--- a/KernelSU-Next/kernel/feature/sucompat.c
++++ b/KernelSU-Next/kernel/feature/sucompat.c
+@@ -340,7 +340,7 @@
+ 	}
+ 
+ 	pr_info("%s: su->sh!\n", tag);
+-	*filename_user = userspace_stack_buffer("/system/bin/sh", 14);
++	*filename_user = userspace_stack_buffer("/system/bin/sh", sizeof("/system/bin/sh"));
+ 	return 0;
+ }
+ 
