@@ -25,6 +25,20 @@
   als C-Argument an register-asm-Variablen übergeben werden (-Os miscompiles
   High-Half zu `0x0FAFAF` → SUSFS-Block matcht nicht); movz/movk inline.
 
+- [x] **Doppel-Dispatch Supercall** (Root-Cause SUSFS-Symptome 485) —
+  **Build486 abgeschlossen** (`96b6b840e`, Submodul `507203ee`):
+  `hook_aarch64_reboot`/`hook_armeabi_reboot` riefen `ksu_handle_sys_reboot()`
+  und danach Original-`sys_reboot()`; `kernel/reboot.c` rief den Handler im
+  Originalpfad ein zweites Mal → jeder Supercall doppelt (Feature-Liste 20
+  statt 10, open_redirect -EEXIST, sus_path -ENOENT → Shell-Break via
+  `add_sus_path /data`). Fix: alle 4 Hooks short-circuiten auf
+  `magic1 == KSU_INSTALL_MAGIC1` + `enabled_features[0]='\0'` nach
+  `copy_from_user`. Live486: 10 Features, CMD je 1× LOGI, priority Cross
+  A/B ESRCH(3), open_redirect add/dup korrekt. **Achtung**: `add_sus_path
+  /data` im Test löste Soft-Hang aus (zygote-Loop, kein Panic) — nicht
+  wiederholen; BRENE auto-hidet `/data/local/tmp` (Pfad-Tests unter
+  `/data/adb/`). TRY_UMOUNT: toter Config, nicht in Feature-Liste.
+
 - [x] **1. Sched+VM Tune** (`f5aaa8b` DarkKiller28) — **Build485 abgeschlossen**:
   Device-`post_boot.sh` hatte die Werte bereits (Commit steckte im Vendor-Image);
   Kernel-Seitig fehlten die Sysctls (`#ifdef CONFIG_SCHED_DEBUG`, gepinnt aus in
@@ -43,6 +57,18 @@
   (schedutil 500µs/50 hispeed aggressiv genug), k6a-ctl-Redesign > Gain;
   Anekdoten teils negativ für Gaming. Port (~500 LOC) nicht gelohnt.
 - [x] **3. Audio BT v7** (`182eb86`): `audio_policy_configuration.xml` −15 BT A2DP + `sm6150.mk` +1 `bluetooth_audio_policy_configuration_7.0.xml` — *Device, Low-Risk, geplant als 4-Step Cherry-Pick (21 Zeilen)*
+
+- [ ] **Shared-Helper-Refactor SUSFS (optional, nach Upstream-Stillstand)**:
+  `susfs_switch_to_ksu_domain` / `susfs_restore_creds` / strsep-Parser je
+  6× in `fs/susfs/susfs_path.c` + `fs/susfs/susfs_priority.c` (~150 LOC
+  Duplikation). Erst machen, wenn kein SUSFS-Port mehr ansteht — Refactor
+  erzeugt bei jedem Upstream-Sync Merge-Reibung.
+
+- [ ] **Nit `is_uid_filter_set_before` bei DEL nicht zurückgesetzt**
+  (`fs/susfs/susfs_path.c:290/337/355/356`,
+  `fs/susfs/susfs_priority.c:163/210/228/229`): nächster SET loggt
+  „renewing" statt „set" — rein kosmetisch, nächsten susfs-Commit
+  mitpflegen (Bitmap-DEL selbst ist korrekt).
 
 ## Device Cherry-Pick
 - **Quelle**: `DarkKiller28/android_device_xiaomi_sm6150-common@182eb86`

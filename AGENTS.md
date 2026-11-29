@@ -8,8 +8,39 @@ k6a-ctl: separater Repo-Stand mit eigenem `README.md` + `CHANGELOG.md`.
 
 ## Current State (Stand 2026-11-24)
 
-- **Gerät: Build 485 = Stand** (485 = `5e03e93bd`, `CONFIG_SCHED_DEBUG=y`;
-  CI Run `45332213550` grün, Flash rc=0, Backups `boot-build484.img`):
+- **Gerät: Build 486 = Stand** (486 = `96b6b840e`, Submodul `507203ee` auf
+  `dev-upstream-merge`; CI Run `45446364994` grün, Flash `flash486.sh` rc=0
+  „flash done", Backups `boot-build485.img`/`dtbo-build485.img`):
+  **Doppel-Dispatch-Fix** — `hook_aarch64_reboot`/`hook_armeabi_reboot`
+  riefen `ksu_handle_sys_reboot()` und danach Original-`sys_reboot()`;
+  `kernel/reboot.c` rief den Handler im Originalpfad ein **zweites** Mal →
+  jeder Supercall lief doppelt (Root-Cause aller SUSFS-Symptome ab 485:
+  Feature-Liste 20 statt 10, open_redirect -EEXIST, sus_path -ENOENT →
+  Shell-Break). Fix: alle 4 Hooks short-circuiten auf
+  `magic1 == KSU_INSTALL_MAGIC1`; Defense-in-Depth
+  `enabled_features[0]='\0'` nach `copy_from_user`. **Evidence live486**:
+  `Build486: susfs core …` @t=1.18 s + `git_hash=96b6b840`,
+  `enabled_features` = **10 Zeilen**, `CMD_SUSFS_*` je **1×** LOGI
+  (keine Duplikate), priority SET/DEL rc=0 + LOGI, **Cross A/B ESRCH(3)
+  symmetrisch** (10339↔10251), Root-Bypass OK, open_redirect add `err=0` /
+  dup `err=-17` (Korrekt — Eintrag lebt, CLI hat kein del),
+  `add_sus_path_loop`+`susfs_del path` rc=0, Shell stabil. TRY_UMOUNT
+  bewusst nicht in der Liste (toter Config). **Crash-Note**: `add_sus_path
+  /data` im Test löste Soft-Hang aus (`zygote_secondary exited 4×`, kein
+  Panic in ramoops) — Flag trifft uid≥10000-umounted; danach manueller
+  Reboot, Flag weg, alles stabil. **Nicht** mit `/data` als sus_path
+  testen. BRENE-Repo `rrr333nnn333/BRENE` nur Userspace-CLI (kein
+  Kernel-Code). Vorgänger: **Build485 = SCHED_DEBUG** (`5e03e93bd`, CI
+  `45332213550`); **484 = del-CMDs** (`5b5953cea`, Helper `susfs_del`);
+  482/483 Details devlog `susfs-priority-audit.md`.
+  Teststand: priority Filter `com.google.android.gms`+`com.termux`
+  (nach Test DEL gesetzt), `enable_log 1`, ConkyDroid deinstalliert;
+  BRENE `config_paths_hiding__data_local_tmp=1` versteckt neue Einträge
+  unter `/data/local/tmp` (Pfad-Tests unter `/data/adb/`).
+  Freeze-Welle #10–#12 weiterhin offen (Sniffer-×3 v7.1 als Alarm).
+- **Gerät (485er-Stand, historisch)**: Build 485 = `5e03e93bd`,
+  `CONFIG_SCHED_DEBUG=y`; CI Run `45332213550` grün, Flash rc=0,
+  Backups `boot-build484.img`:
   Fair-Sched-Sysctls freilegen — `sched_latency_ns/min_granularity_ns/
   wakeup_granularity_ns/migration_cost_ns/nr_migrate` lagen unter
   `#ifdef CONFIG_SCHED_DEBUG`, das seit Hardening `35023093f` in
@@ -21,12 +52,8 @@ k6a-ctl: separater Repo-Stand mit eigenem `README.md` + `CHANGELOG.md`.
   + min_free 32768 live. VM-Nachzüge dirty_expire 1500/writeback 150
   sticken **nicht** ( resettet durch Android-services; swappiness 10 +
   extra_free 30375 aktiv = akku-kritische Teile laut Backlog bewusst
-  draußen). Vorgänger: **Build484 = del-CMDs** (`5b5953cea`, CI
-  `45274579695`, Helper `susfs_del`, Live-Verify Del rc=0 + LOGI);
-  482/483 Details devlog `susfs-priority-audit.md`.
-  Teststand: sus_path + priority Filter `com.google.android.gms`+
-  `com.termux`, `enable_log 1`, ConkyDroid deinstalliert (del-CMDs ab
-  484 via `susfs_del`, BRENE-CLI selbst hat kein `del`).
+  draußen). SUSFS-Symptome (doppelte Liste etc.) wurden erst in 486
+  als Doppel-Dispatch überführt.
 - **Gerät (484er-Stand, historisch)**: **Build482 = `sus_path_uid_filter`-Port**
   (Commit `daf3ee056`, Allow-List, CMD-Tausch `0x55554`=SET/`0x55555`=DEL, Port aus
   JackA1ltman `susfs_patch_to_4.14`, Stale-Gate + `kfree_rcu` wie priority,
@@ -124,6 +151,40 @@ k6a-ctl: separater Repo-Stand mit eigenem `README.md` + `CHANGELOG.md`.
   `/sys/kernel/k6a_gov`); Config/Thresholds/Schedutil/WebUI = **k6a-ctl** (Userspace).
   Details: [`docs/devlog/ctl-companion.md`](docs/devlog/ctl-companion.md).
 
+## Root-Blockade Termux (Build 486) — nachgewiesene Ursachen, Stand 2026-11-29
+
+Vollständiger Report: [`docs/devlog/root-blockade-build486.md`](docs/devlog/root-blockade-build486.md).
+Der Original-Report hatte **4 falsche** Ursachen (SELinux-`transition`, NO_NEW_PRIVS,
+`shell_su_adb_only`, SUSFS-UAPI) — siehe Abschnitt 4 dort. Real:
+
+1. **`patches/ksu-prctl-gate.patch` sperrt den Treiber-FD für jede uid ≠ 0** (primär).
+   Gate in `ksu_handle_sys_reboot()` direkt vor `ksu_handle_fd_request()`:
+   `if (current_uid().val != 0 && !is_manager()) return 0;` → still, kein Log.
+   A/B: uid 0 → `intercepted` + `ksu fd installed: N`; uid 1000/2000/10361/9999 →
+   nur `intercepted`, `fd=-1`. Nicht memcg/cgroup/SELinux — derselbe Prozess
+   `fd=4` als uid 0, `fd=-1` nach `setresuid(10361)`. Dasselbe Patch sperrt zusätzlich
+   `ksu_get_crown_diag()` und `get_info_legacy` (arg2==2) für alle außer den Manager —
+   auch uid 0 → ENOSYS → echter `prctl` liefert `EINVAL` (kein KSU-Blocker,
+   `ksud` nutzt kein prctl). `CONFIG_KSU_DEBUG` ist **aus** (pro Call 1× `intercepted`,
+   10/5 s Ratelimit-Burst).
+2. **`kernel/feature/sucompat.c:343`** —
+   `userspace_stack_buffer("/system/bin/sh", 14)` ohne NUL →
+   `access/stat("/system/bin/su")` = Stack-Garbage = ENOENT ⇒
+   „No su program found on this device". Beweis: Hook feuert (`faccessat: su->sh!`),
+   `os.access('/system/bin/sh')=True`, `os.access('/system/bin/su')=False`,
+   `os.stat(su)`=ENOENT. Nachbarn (`ksud_user_path` etc.) nutzen `sizeof()` korrekt.
+3. **Termux-Profil = `template: system`, `uid: 1000`, `capabilities: []`** →
+   `do_grant_root()` → `escape_with_root_profile()` schreibt `profile->uid` in die
+   Creds ⇒ Root-Shell landet bei uid 1000 ohne Caps ⇒ `/data/adb` (0700 root) = EACCES.
+   Kein Kernel-Fix, Profile im Manager auf uid 0 stellen (Vorbild `bin.mt.plus.canary`
+   mit `use_default: true`).
+
+Patches (im Repo-Layout `KernelSU-Next/…`, mit `patch -p1` geprüft):
+`patches/ksu-prctl-gate.patch` (Bestandsdatei ersetzen: fd-Gate um
+`!ksu_is_allow_uid_for_current(...)` ergänzen, Prctl-Gates um `&& current_uid().val != 0`,
+`#include "policy/allowlist.h"`) und `patches/fix-sucompat-sh-redirect.patch` (14 →
+`sizeof("/system/bin/sh")`).
+
 ## Repo & Docs Layout
 
 | Path | What it is |
@@ -210,6 +271,26 @@ k6a-ctl: separater Repo-Stand mit eigenem `README.md` + `CHANGELOG.md`.
   erzeugt bei jedem Upstream-Sync Merge-Reibung. Der `kfree_rcu`-NULL-Guard
   (Build476) ist 4.14-spezifisch — Upstream zielt auf 6.18 GKI, wo
   `kfree_rcu(NULL)` safe ist.
+- **`CONFIG_KALLSYMS_ALL=y`** — bewusst an (seit Build 481, B6-Renew-Trigger):
+  `resolved again` muss das Data-Symbol `security_hook_heads` aus
+  `/proc/kallsyms` auflösen; ohne `KALLSYMS_ALL` sind Data-Symbole unsichtbar
+  und der Observer-Parser tot. **Live-Lesefalle**: `kptr_restrict=2` → Adressen
+  auch für root im adb-shell-Kontext null (`0000000000000000 D
+  security_hook_heads`) — kein Bug, kein Beweis gegen die Config; `.config`
+  = `CONFIG_KALLSYMS_ALL=y`. Details: Common Issues 12(c),
+  `docs/devlog/susfs-priority-audit.md`.
+- **SUSFS-CMD-Tausch: UAPI-Divergenz gegenüber Upstream** — finale Tabelle
+  (`include/linux/susfs_def.h:19–21,41–42`, Dispatch
+  `KernelSU-Next/kernel/supercall/supercall.c:553–561`):
+  `SET_SUS_PATH_UID_FILTER=0x55554`, `DEL_SUS_PATH=0x55555`,
+  `DEL_SUS_PATH_UID_FILTER=0x55556`, `SET_PRIORITY_UID_FILTER=0x60030`,
+  `DEL_PRIORITY_UID_FILTER=0x60031`. Grund: Device-CLI sendet `0x55554`
+  für den Filter — Kernel und CLI aus einer Hand; Upstream hatte
+  `DEL_SUS_PATH=0x55554` (Build 482 bewusst getauscht). Bekannte
+  Message-Schwäche: 482-Commit-Message („DEL = 0x55555" im uid-filter-
+  Kontext irreführend), 484 korrekt (`0x55556`); Code final korrekt.
+  **Sync-Warnung**: nächster SUSFS-Port → CMD-Nummern gegen Upstream
+  prüfen (Merge-Reibung wie beim Priority-Scope).
 
 ## Common Issues
 1. **Fresh clone build fails**: need `CONFIG_KSU_SUSFS=y` + sub-options, submodule init
