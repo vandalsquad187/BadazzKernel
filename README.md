@@ -148,10 +148,12 @@ Own clamp layer in `cpu_cooling.c`: under thermal pressure the CPU max level is 
 ```bash
 git clone https://github.com/vandalsquad187/BadazzKernel && cd BadazzKernel
 git submodule update --init --recursive
+bash scripts/prepare-tree.sh        # Submodul-Check + NoMount + KSU-Patches (idempotent)
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabihf-
 make sweet_defconfig
-# MIUI variant:
-scripts/kconfig/merge_config.sh arch/arm64/configs/sweet_defconfig arch/arm64/configs/sweet_miui.config
+# MIUI variant — das Overlay liegt nur auf miui/test:
+git show miui/test:arch/arm64/configs/sweet_miui.config > /tmp/sweet_miui.config
+scripts/kconfig/merge_config.sh arch/arm64/configs/sweet_defconfig /tmp/sweet_miui.config
 make olddefconfig && make -j$(nproc) Image.gz dtb.img dtbo.img
 # ZIP:
 cp arch/arm64/boot/Image.gz arch/arm64/boot/dtb.img arch/arm64/boot/dtbo.img anykernel/

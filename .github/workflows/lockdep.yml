@@ -38,16 +38,17 @@ jobs:
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf libncurses-dev libssl-dev lzop
 
       # -------------------------------------------------------
-      # Schritt 1b: NoMount-Subsystem integrieren (pinned SHA)
-      # Wie build-kernel.yml: setup.sh klont NoMount, symlinkt
-      # fs/nomount und patcht fs/Makefile + fs/Kconfig. Muss vor
-      # dem Configure-Step laufen, sonst fehlt fs/nomount/Kconfig
+      # Schritt 1b: Baum vorbereiten (Submodul + NoMount)
+      # Wie build-kernel.yml: dasselbe Skript, aber --skip-patches.
+      # Dieser Job wendet die KSU-Patches bewusst noch nicht an, damit
+      # dieser Schritt ein reines Refactoring bleibt (Angleichung: PR2).
+      # Muss vor dem Configure-Step laufen, sonst fehlt fs/nomount/Kconfig
       # beim olddefconfig (seit NoMount 8f05de7 built-in).
       # -------------------------------------------------------
-      - name: Integrate NoMount
+      - name: Prepare tree
         run: |
-          NOMOUNT_REF=8f05de794901a637e554c6566866be893748df69
-          curl -fsSL "https://raw.githubusercontent.com/maxsteeel/nomount/${NOMOUNT_REF}/kernel/setup.sh" | bash -s "${NOMOUNT_REF}"
+          test -f scripts/prepare-tree.sh || { echo "::error::scripts/prepare-tree.sh fehlt — Resync pruefen?"; exit 1; }
+          bash scripts/prepare-tree.sh --skip-patches
           test -f fs/nomount/nomount.c || { echo "::error::NoMount integration failed — fs/nomount/nomount.c missing"; exit 1; }
           grep -q 'obj-$(CONFIG_NOMOUNT) += nomount/' fs/Makefile || { echo "::error::fs/Makefile missing nomount obj line"; exit 1; }
           grep -q 'source "fs/nomount/Kconfig"' fs/Kconfig || { echo "::error::fs/Kconfig missing nomount source"; exit 1; }

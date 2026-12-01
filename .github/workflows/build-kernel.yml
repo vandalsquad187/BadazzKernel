@@ -99,47 +99,32 @@ jobs:
           ref: ${{ matrix.ref }}
 
       # -------------------------------------------------------
-      # Schritt 1a: KSU-Supercall-Gates aufwenden (getrackter Patch)
-      # Der gepinnte KernelSU-Next-Stand laesst prctl(0xDEADBEEF) get_info
-      # + crown_diag und den reboot-magic fd-request unauthentifiziert an
-      # jeden Caller ran (Root-Detection-Audit). Der Patch klemmt alle
-      # drei Pfade; die Assertion beweist, dass er gelandet ist.
+      # Schritt 1a: Baum vorbereiten (Submodul, NoMount, KSU-Patches)
+      # Ein Skript fuer CI, Lockdep-Job und die README-Build-Anleitung.
+      # Idempotent: bereits angewendete Patches und NoMount-Marker werden
+      # erkannt und uebersprungen. Der miui-Leg checkt miui/test aus und
+      # bekommt das Skript erst ueber den Resync-Merge — deshalb hier die
+      # harte Meldung, falls der Resync-Push fehlgeschlagen ist.
       # -------------------------------------------------------
-      - name: Apply KSU hardening patch
+      - name: Prepare tree
         run: |
-          test -f patches/ksu-prctl-gate.patch || { echo "::error::patches/ksu-prctl-gate.patch fehlt"; exit 1; }
-          patch -p1 --dry-run < patches/ksu-prctl-gate.patch || { echo "::error::KSU-Patch passt nicht auf den gepinnten Submodul-Stand"; exit 1; }
-          patch -p1 < patches/ksu-prctl-gate.patch
+          test -f scripts/prepare-tree.sh || { echo "::error::miui/test hat scripts/prepare-tree.sh nicht — Resync pruefen (push fehlgeschlagen?)"; exit 1; }
+          bash scripts/prepare-tree.sh
+
+      # -------------------------------------------------------
+      # Schritt 1b: Nachweisen, dass die Patches gelandet sind
+      # crown-diag (arg3) und get_info (arg2==2) sind fuer Nicht-Manager
+      # gesperrt, der reboot-magic fd-request verlangt uid 0 oder Manager
+      # (Root-Detection-Audit), sucompat muss den sizeof()-Stand haben,
+      # NoMount seine Marker. Diese Assertions bleiben in der CI und
+      # wandern bewusst nicht ins Skript.
+      # -------------------------------------------------------
+      - name: Assert patches landed
+        run: |
           sed -n '/ksu_get_crown_diag(unsigned long arg3/,+3p' KernelSU-Next/kernel/supercall/supercall.c | grep -q 'is_manager' || { echo "::error::crown-diag Gate fehlt"; exit 1; }
           awk '/arg2 == 2/{found=NR} found && NR>=found+1 && NR<=found+2 && /is_manager/{ok=1} END{exit !ok}' KernelSU-Next/kernel/supercall/supercall.c || { echo "::error::get_info Gate fehlt"; exit 1; }
           awk '/KSU_INSTALL_MAGIC2/{found=NR} found && NR>=found+1 && NR<=found+3 && /current_uid/{ok=1} END{exit !ok}' KernelSU-Next/kernel/supercall/supercall.c || { echo "::error::fd-request Gate fehlt"; exit 1; }
-
-      # -------------------------------------------------------
-      # Schritt 1a-2: sucompat sh-Redirect NUL-terminieren
-      # userspace_stack_buffer(d, len) kopiert exakt `len` Bytes
-      # unterhalb von SP — der Literal-Lauf 14 liess den Zielstring
-      # ohne '\0' enden, access/stat("/system/bin/su") suchte
-      # Stack-Garbage -> ENOENT -> "No su program found on this
-      # device" trotz feuern des Hooks. Die Assertion beweist den
-      # sizeof()-Stand (15 inkl. NUL).
-      # -------------------------------------------------------
-      - name: Apply sucompat NUL fix
-        run: |
-          test -f patches/fix-sucompat-sh-redirect.patch || { echo "::error::patches/fix-sucompat-sh-redirect.patch fehlt"; exit 1; }
-          patch -p1 --dry-run < patches/fix-sucompat-sh-redirect.patch || { echo "::error::sucompat-Patch passt nicht auf den gepinnten Submodul-Stand"; exit 1; }
-          patch -p1 < patches/fix-sucompat-sh-redirect.patch
           grep -q 'userspace_stack_buffer("/system/bin/sh", sizeof("/system/bin/sh"))' KernelSU-Next/kernel/feature/sucompat.c || { echo "::error::sucompat NUL-Fix fehlt"; exit 1; }
-
-      # -------------------------------------------------------
-      # Schritt 1b: NoMount-Subsystem integrieren (pinned SHA)
-      # setup.sh klont NoMount, symlinkt fs/nomount und patcht
-      # fs/Makefile + fs/Kconfig. Muss vor dem Configure-Step
-      # laufen, sonst fehlt fs/nomount/Kconfig beim defconfig.
-      # -------------------------------------------------------
-      - name: Integrate NoMount
-        run: |
-          NOMOUNT_REF=8f05de794901a637e554c6566866be893748df69
-          curl -fsSL "https://raw.githubusercontent.com/maxsteeel/nomount/${NOMOUNT_REF}/kernel/setup.sh" | bash -s "${NOMOUNT_REF}"
           test -f fs/nomount/nomount.c || { echo "::error::NoMount integration failed — fs/nomount/nomount.c missing"; exit 1; }
           grep -q 'obj-$(CONFIG_NOMOUNT) += nomount/' fs/Makefile || { echo "::error::fs/Makefile missing nomount obj line"; exit 1; }
           grep -q 'source "fs/nomount/Kconfig"' fs/Kconfig || { echo "::error::fs/Kconfig missing nomount source"; exit 1; }
