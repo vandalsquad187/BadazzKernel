@@ -185,6 +185,16 @@ Patches (im Repo-Layout `KernelSU-Next/…`, mit `patch -p1` geprüft):
 `#include "policy/allowlist.h"`) und `patches/fix-sucompat-sh-redirect.patch` (14 →
 `sizeof("/system/bin/sh")`).
 
+**Build 487 = gefixt und live verifiziert** (Commit `7c554c9ca9cd`, CI `Build Kernel`
+#487 success, beide Patch-Steps an aosp+miui; `git_hash=7c554c9c` im laufenden Kernel):
+fd-Gate → `out_fd=4` aus uid 10361, `ksud debug version` → 38690,
+`os.stat('/system/bin/su')` → mode 100755, `su -c id` → `uid=0 … u:r:ksu:s0`,
+`prctl(0xDEADBEEF,2)` → `legacy get_info` in dmesg. Profil von `com.termux` steht auf
+`use_default: true` (Manager-Step, Root-Profile-„System" war die letzte Ursache:
+`GRANT_ROOT` lieferte uid 1000 → EACCES auf `/data/adb`). `$PREFIX/bin/su` ist jetzt
+nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
+/sdcard-Bridge ist damit optional. Evidence: `docs/devlog/root-blockade-build486.md` §6.
+
 ## Repo & Docs Layout
 
 | Path | What it is |

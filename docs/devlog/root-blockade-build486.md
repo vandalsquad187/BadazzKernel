@@ -179,7 +179,42 @@ Bestätigt bleiben nur Nebenbefunde: `/data/adb`-DAC (Punkt 4) und der brüchige
 - [x] Beide Patches im Repo committen (`patches/ksu-prctl-gate.patch` überschrieben,
       `patches/fix-sucompat-sh-redirect.patch` neu) + CI-Step `Apply sucompat NUL fix`
       → Build 487
-- [ ] Termux-Profil im Manager auf uid 0 stellen (Ursache 3)
-- [ ] `$PREFIX/bin/su`-Wrapper auf `/system/bin/su` umbauen (MT-Bridge dann optional)
-- [ ] Verifikation 1–5 aus Abschnitt 3 nach Flash von 487
+- [x] Termux-Profil im Manager auf Default/uid 0 stellen (Ursache 3) — `use_default: true`
+- [x] `$PREFIX/bin/su`-Wrapper nativ mit MT-Bridge-Fallback
+- [x] Verifikation 1–5 aus Abschnitt 3 nach Flash von 487 — **alle grün, siehe Abschnitt 6**
 - [x] `docs/devlog/`-Eintrag: dieser Report
+
+---
+
+## 6. Live-Evidence Build 487 (2026-11-29, danach geflashed und geprüft)
+
+Beweis, dass der laufende Kernel aus Commit `7c554c9ca9cd` gebaut wurde:
+
+```
+/sys/kernel/k6a_features/git_hash -> 7c554c9c
+```
+
+CI-Run [46229302575](https://github.com/vandalsquad187/BadazzKernel/actions/runs/46229302575)
+(`Build Kernel` #487): `success` — `Apply KSU hardening patch` **und** `Apply sucompat NUL fix`
+an beiden Beinen (aosp + miui) `success`, `Verify post-build config` grün.
+
+| Verifikation | Ergebnis |
+|---|---|
+| 1 — fd-Gate (uid ≠ 0) | `sys_reboot(0xDEADBEEF,0xCAFEBABE)` aus uid 10361 → **`out_fd=4`**; dmesg `sys_reboot: intercepted call!` → `ksu fd installed: 4/5 for pid …` |
+| 2 — `ksud debug version` aus Termux | **`Kernel Version: 38690`, rc=0** (vorher `could not retrieve kernelsu driver fd`) |
+| 3 — sucompat-NUL | `os.access('/system/bin/su')=True`, `os.stat(su)` → `mode=100755` (vorher ENOENT) |
+| 4 — Root | `/system/bin/su -c id` **und** `su -c id` → `uid=0(root) gid=0(root) groups=0(root) context=u:r:ksu:s0` |
+| 5 — Prctl-Gate entschärft | `prctl(0xDEADBEEF,2,…)` als uid 0 → `ret=0 ver=38690`, dmesg `prctl: legacy get_info version=38690 flags=0x0` |
+
+Zusatz-Prüfungen:
+
+- `GET_INFO` via fd → `version=38690 flags=0x0 features=0x2714 uapi=6`
+- `GRANT_ROOT` in einem **geforkten Kind** (Elternprozess blieb uid 10361) →
+  `ret=0`, Kind `uid=1000 euid=1000`, Domain `u:r:ksu:s0`, `/data/adb → EACCES(13)`
+  ⇒ der finale Beweis für Ursache 3, **bevor** das Profil korrigiert wurde
+- danach `ksud profile get com.termux` → `"use_default": true` (gespeichertes
+  `uid: 1000` bleibt stehen, wird aber vom Kernel ignoriert: `allowlist.c:373`
+  greift auf `default_root_profile` = uid 0 + `CAP_FULL_SET` zu)
+- MT-Bridge ist jetzt **optional** — `$PREFIX/bin/su` probiert zuerst den nativen
+  Pfad (`timeout 2 /system/bin/su -c true`) und fällt sonst auf die Bridge zurück;
+  alter Stand liegt unter `~/.suroot/su.mt-bridge.bak`
