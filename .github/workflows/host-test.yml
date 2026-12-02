@@ -50,4 +50,6 @@ jobs:
             arch/arm64/configs
             .github/workflows
       - name: State machine host test
-        run: tools/k6a_gov_host_test/run.sh
+        # Mit bash aufrufen: der execute-bit des Scripts ist dann egal — die
+        # Git-Data-API legt Blobs als 100644 an (Host-Test #18, rc=126).
+        run: bash tools/k6a_gov_host_test/run.sh

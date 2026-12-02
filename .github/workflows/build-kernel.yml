@@ -21,6 +21,12 @@ on:
       - '**.md'
       - 'docs/**'
   workflow_dispatch:
+    inputs:
+      draft:
+        description: 'Draft-Release statt veroeffentlichtem Release (vor dem Loeschen pruefen)'
+        type: boolean
+        default: true
+        required: false
 
 concurrency:
   group: build-${{ github.ref }}
@@ -56,6 +62,23 @@ jobs:
           if git merge-base --is-ancestor origin/main HEAD; then
             echo "Branch bereits aktuell — kein merge/push noetig"
           else
+            # Probe OHNE -X: welche Dateien wuerde -X ours still zu Gunsten
+            # miui/test entscheiden? Erfassen, Probe verwerfen, dann mergen.
+            # set -e darf hier nicht abbrechen — deshalb || true an beiden Merges.
+            git merge --no-commit --no-ff origin/main >/dev/null 2>&1 || true
+            CONFLICTS=$(git diff --name-only --diff-filter=U || true)
+            git merge --abort 2>/dev/null || true
+            if [ -n "$CONFLICTS" ]; then
+              {
+                echo "### resync-miui: -X ours entscheidet diese Dateien still (zu Gunsten miui/test)"
+                echo '```'
+                printf '%s\n' "$CONFLICTS"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              printf '%s\n' "$CONFLICTS" | while IFS= read -r f; do
+                [ -z "$f" ] || echo "::warning::resync -X ours: $f"
+              done
+            fi
             git merge -X ours --no-edit -m "Merge origin/main into miui/test [skip ci] (X-ours auto)" origin/main || { echo "::error::Merge-Konflikt — manueller merge noetig"; exit 1; }
             # merge aktualisiert nur den Gitlink-Entry — Submodul-Checkout neu materialisieren,
             # sonst baut der miui-Leg noch den Kernel vom VORHERIGEN Run (build377-Befund)
@@ -77,6 +100,11 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    # UAPI an den release-Job durchreichen (der hat keinen Submodul-Checkout).
+    # Beide Matrix-Legs lesen denselben Submodul-SHA und liefern denselben
+    # Wert — die zuletzt abgeschlossene Leg gewinnt, daher unkritisch.
+    outputs:
+      uapi: ${{ steps.ksu_ver.outputs.uapi }}
     strategy:
       matrix:
         include:
@@ -438,8 +466,8 @@ jobs:
       - name: Checkout (fuer Versionsauszug)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 12
-          submodules: true   # UAPI-Version aus KernelSU-Next/uapi/supercall.h
+          fetch-depth: 12   # git log HEAD~10..HEAD fuer den Changelog
+          # kein submodules: — die UAPI-Version kommt als Job-Output aus dem Build
 
       - name: Versionsauszug
         id: ver
@@ -463,8 +491,10 @@ jobs:
 
       - name: Release-Body vorbereiten
         run: |
-          UAPI=$(grep -oE 'KERNEL_SU_UAPI_VERSION = [0-9]+' KernelSU-Next/uapi/supercall.h | grep -oE '[0-9]+$')
-          [ -n "$UAPI" ] || { echo "::error::UAPI-Version nicht lesbar (uapi/supercall.h)"; exit 1; }
+          # UAPI kommt als Job-Output aus dem Build-Job — der release-Job hat
+          # keinen Submodul-Checkout und liest supercall.h nicht selbst.
+          UAPI="${{ needs.build.outputs.uapi }}"
+          [ -n "$UAPI" ] || { echo "::error::UAPI-Version fehlt: needs.build.outputs.uapi"; exit 1; }
           {
             echo "**Badazz-kernel** für sweet (sweetin / sweet_k6a)"
             echo
@@ -486,6 +516,11 @@ jobs:
           tag_name: v${{ steps.ver.outputs.short }}-badazz-build${{ github.run_number }}
           name: "Badazz-kernel v${{ steps.ver.outputs.short }}-badazz-build${{ github.run_number }}"
           body_path: body.md
+          # draft legt keinen oeffentlichen Tag an; target_commitish = die
+          # gebaute SHA, nicht der Branch-Name (Releases bilden sonst ab,
+          # was main beim Anlegen zeigt — nicht, was im ZIP steckt).
+          draft: ${{ inputs.draft }}
+          target_commitish: ${{ github.sha }}
           files: |
             dist/Badazz-kernel-sweet-*.zip
             dist/SHA256SUMS
