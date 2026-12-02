@@ -264,19 +264,24 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 - **`verity_dev_keys.x509` aus Repo-Root entfernt** — byte-identisch mit
   `certs/verity.x509.pem`, nur von x86-cuttlefish referenziert (wird nicht
   gebaut); `sweet_defconfig` hat `SYSTEM_TRUSTED_KEYS=""`. Kein Secret.
-- **Altlasten entfernt (25 Dateien)** — 4× `fs/susfs/*.orig` (`.gitignore:141-144`
+- **Altlasten entfernt (24 Dateien)** — 4× `fs/susfs/*.orig` (`.gitignore:141-144`
   ignoriert sie längst, getrackt waren sie trotzdem), 14 tote Root-Dateien ohne
   Referenz (AOSP-Build-Infra: `AndroidKernel.mk`, `Androidbp`,
   `gen_headers_{arm,arm64}.bp`, `kernel_headers.py`, `merge_tags.py`, 5×
   `build.config.*`, `build.sh` mit fremden Pfaden `/home/zohaib/aosp/…` +
   `telegram`, `regen.sh` = reiner Legacy-defconfig-Generator,
-  `disable_dbgfs.sh` = AOSP-Env-Hook) und 7 defconfigs (`tucana`/`toco`/
+  `disable_dbgfs.sh` = AOSP-Env-Hook) und 6 defconfigs (`tucana`/`toco`/
   `phoenix`/`davinci` laut README unmaintained; `cuttlefish`/`ranchu64` nur aus
-  den `build.config.*` — gleiche Lage wie `verity_dev_keys.x509`;
-  `stock_defconfig` = generiertes 4.14.180 gegen Tree 4.14.369).
-  Referenz-Grep über README/AGENTS/docs/anykernel/Makefile/Kconfig/
+  den `build.config.*` — gleiche Lage wie `verity_dev_keys.x509`).
+  Referenz-Grep über README/AGENTS/docs/anykernel/Root-`Makefile`/Root-`Kconfig`/
   `.gitattributes`/`.gitignore`/CI ergab nur Treffer für `techpack/`
   (Makefile:626,1439 → bleibt) und `assets/logo.png` (README:2 → bleibt).
+  **`stock_defconfig` ist bewusst NICHT entfernt**: `kernel/Makefile:122` hängt
+  `config_data.gz` (IKCONFIG-Abdruck) hart daran — CI-Beweis Build #497,
+  `No rule to make target 'arch/arm64/configs/stock_defconfig', needed by
+  'kernel/config_data.gz'`. Ursache des Fehlers: der Grepp-Satz las nur das
+  Root-`Makefile`, nicht die **Unterordner**-`Makefile*`/`Kbuild`/`Kconfig` —
+  für künftige Löschungen sind die mitzuführen.
   Bewusst **nicht** entfernt: `misc_debug_defconfig` (4-Zeilen-KASAN-Overlay),
   `arch/arm64/configs/vendor/` (31 QC-SoC-Configs), Root-`uapi/` (4 Header —
   Referenzlage ungeprüft, Inhaltsthema späterer PR).
