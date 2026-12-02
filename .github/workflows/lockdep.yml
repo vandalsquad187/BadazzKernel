@@ -13,6 +13,11 @@ on:
       - 'drivers/thermal/**'
       - 'drivers/gpu/msm/**'
       - 'kernel/locking/**'
+      # Ohne diese zwei Pfade laeuft der Job bei einer Aenderung an der
+      # Workflow-Datei oder am Baum-Skript nicht — PR1 musste deshalb noch
+      # per workflow_dispatch von Hand gestartet werden.
+      - '.github/workflows/lockdep.yml'
+      - 'scripts/prepare-tree.sh'
 
 concurrency:
   group: lockdep-${{ github.ref }}
@@ -38,20 +43,23 @@ jobs:
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf libncurses-dev libssl-dev lzop
 
       # -------------------------------------------------------
-      # Schritt 1b: Baum vorbereiten (Submodul + NoMount)
-      # Wie build-kernel.yml: dasselbe Skript, aber --skip-patches.
-      # Dieser Job wendet die KSU-Patches bewusst noch nicht an, damit
-      # dieser Schritt ein reines Refactoring bleibt (Angleichung: PR2).
+      # Schritt 1b: Baum vorbereiten (Submodul + NoMount + KSU-Patches)
+      # Wie build-kernel.yml, dasselbe Skript und dieselben Patches: der
+      # Lockdep-Build entspricht damit dem ausgelieferten Stand, und ein
+      # Fehlschlag hier meldet sofort, dass die Patches nicht auf einen
+      # frischen Baum passen (gilt genauso fuer den Haupt-Build).
       # Muss vor dem Configure-Step laufen, sonst fehlt fs/nomount/Kconfig
       # beim olddefconfig (seit NoMount 8f05de7 built-in).
       # -------------------------------------------------------
       - name: Prepare tree
         run: |
           test -f scripts/prepare-tree.sh || { echo "::error::scripts/prepare-tree.sh fehlt — Resync pruefen?"; exit 1; }
-          bash scripts/prepare-tree.sh --skip-patches
+          bash scripts/prepare-tree.sh
           test -f fs/nomount/nomount.c || { echo "::error::NoMount integration failed — fs/nomount/nomount.c missing"; exit 1; }
           grep -q 'obj-$(CONFIG_NOMOUNT) += nomount/' fs/Makefile || { echo "::error::fs/Makefile missing nomount obj line"; exit 1; }
           grep -q 'source "fs/nomount/Kconfig"' fs/Kconfig || { echo "::error::fs/Kconfig missing nomount source"; exit 1; }
+          sed -n '/ksu_get_crown_diag(unsigned long arg3/,+3p' KernelSU-Next/kernel/supercall/supercall.c | grep -q 'is_manager' || { echo "::error::crown-diag Gate fehlt"; exit 1; }
+          grep -q 'userspace_stack_buffer("/system/bin/sh", sizeof("/system/bin/sh"))' KernelSU-Next/kernel/feature/sucompat.c || { echo "::error::sucompat NUL-Fix fehlt"; exit 1; }
 
       - name: Cache ccache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -60,7 +68,16 @@ jobs:
           key: ccache-lockdep-${{ github.run_id }}
           restore-keys: ccache-lockdep-
 
-      - name: Build with PROVE_LOCKING + DEBUG_ATOMIC_SLEEP
+      # -------------------------------------------------------
+      # Schritt 2: Compile-Check mit PROVE_LOCKING + DEBUG_ATOMIC_SLEEP
+      # Achtung, Ehrlichkeit: der Job kompiliert nur. Ein Laufzeit-Lockdep-
+      # Report entsteht erst on-device (dmesg). Gebaut wird ausserdem
+      # k6a_gov.ko — seit CONFIG_K6A_GOV=m faellt das sonst still weg,
+      # obwohl der Governor die eigentliche Thermal-Logik ist.
+      # Fallback, falls das %.ko-Ziel an Modpost/.tmp_versions scheitert:
+      #   make ... modules   (bzw. M=drivers/thermal/k6a_gov modules)
+      # -------------------------------------------------------
+      - name: Compile check (PROVE_LOCKING + DEBUG_ATOMIC_SLEEP) — kein Lockdep-Lauf
         run: |
           export CCACHE_DIR=$GITHUB_WORKSPACE/.ccache
           export PATH=/usr/lib/ccache:$PATH
@@ -73,9 +90,23 @@ jobs:
           grep -E "CONFIG_(PROVE_LOCKING|DEBUG_ATOMIC_SLEEP|FORTIFY_SOURCE|DEBUG_OBJECTS_WORK|DEBUG_LIST)=" .config
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabihf- -j$(nproc) Image.gz
           ls -la arch/arm64/boot/Image.gz
+          # k6a_gov.ko unter denselben DEBUG-Optionen — %.ko-Regel aus dem
+          # Top-Level-Makefile (KBUILD_MODULES=1 + Makefile.modpost).
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabihf- -j$(nproc) drivers/thermal/k6a_gov/k6a_gov.ko
+          test -f drivers/thermal/k6a_gov/k6a_gov.ko || { echo "::error::k6a_gov.ko wurde nicht gebaut (Fallback: make modules)"; exit 1; }
+          ls -la drivers/thermal/k6a_gov/k6a_gov.ko
+          {
+            echo "### Compile-Check — kein Lockdep-Lauf"
+            echo ""
+            echo "Konfiguriert: PROVE_LOCKING, DEBUG_ATOMIC_SLEEP, FORTIFY_SOURCE, DEBUG_OBJECTS_WORK, DEBUG_LIST."
+            echo "Gebaut: Image.gz + k6a_gov.ko. **Hier wird nur kompiliert** — ein Lockdep-Report"
+            echo "entsteht erst beim Booten on-device (dmesg)."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lockdep-image
-          path: arch/arm64/boot/Image.gz
+          path: |
+            arch/arm64/boot/Image.gz
+            drivers/thermal/k6a_gov/k6a_gov.ko
