@@ -68,14 +68,21 @@ jobs:
             git merge --no-commit --no-ff origin/main >/dev/null 2>&1 || true
             CONFLICTS=$(git diff --name-only --diff-filter=U || true)
             git merge --abort 2>/dev/null || true
-            if [ -n "$CONFLICTS" ]; then
+            # .github/workflows/ bleibt draussen: diese Divergenz ist gewollt
+            # (Token darf Workflows nicht pushen, der Job setzt .github/ auf
+            # Branch-Stand zurueck) — sonst warnst du bei JEDEM Lauf und die
+            # Warnung staubt ab.
+            REPORT=$(printf '%s\n' "$CONFLICTS" | grep -v '^\.github/workflows/' || true)
+            HIDDEN=$(printf '%s\n' "$CONFLICTS" | grep -c '^\.github/workflows/' || true)
+            if [ -n "$REPORT" ]; then
               {
                 echo "### resync-miui: -X ours entscheidet diese Dateien still (zu Gunsten miui/test)"
                 echo '```'
-                printf '%s\n' "$CONFLICTS"
+                printf '%s\n' "$REPORT"
                 echo '```'
+                [ "$HIDDEN" = "0" ] || echo "(${HIDDEN} Pfad(e) unter \`.github/workflows/\` ausgeblendet — gewollte Divergenz)"
               } >> "$GITHUB_STEP_SUMMARY"
-              printf '%s\n' "$CONFLICTS" | while IFS= read -r f; do
+              printf '%s\n' "$REPORT" | while IFS= read -r f; do
                 [ -z "$f" ] || echo "::warning::resync -X ours: $f"
               done
             fi

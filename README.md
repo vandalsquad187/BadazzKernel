@@ -164,7 +164,17 @@ cd anykernel && zip -r9 ../Badazz-kernel-sweet-v4.14.369-buildNNN-aosp.zip . -x 
 CI builds automatically on every push to `main`: **two builds per push** —
 `…-buildXX-aosp.zip` (Stock/HOS/AOSP — custom-USB profile) and
 `…-buildXX-miui.zip` (MIUI/HyperOS — stock-USB profile, via `sweet_miui.config`
-plus branch reverts). Both land in **one Release**. The `miui` build auto-resyncs
+plus branch reverts). Pushes produce **artifacts only** — a release exists **only**
+via `workflow_dispatch`, whose input `draft` defaults to `true` (a draft has no
+public tag). For a real release:
+
+```bash
+gh workflow run build-kernel.yml -f draft=false
+```
+
+With the default you get a draft: check `target_commitish` against the built
+SHA, then publish or delete it. Both zips of a run land in **one Release**.
+The `miui` build auto-resyncs
 `miui/test` with `main` using `merge -X ours` (MIUI stock-USB blockade wins
 conflicts; non-conflicting main changes flow in normally, merge commit is
 `[skip ci]` to avoid trigger cascades). Pushes to `miui/**` only produce artifacts
