@@ -173,3 +173,4 @@ tools/k6a_gov_host_test/k6a_host_test
 # (Image.gz/dtb.img/dtbo.img/k6a_gov.ko landen dort beim Bauen)
 anykernel/*.img
 anykernel/*.zip
+anykernel/build-info.txt
