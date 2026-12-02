@@ -154,9 +154,10 @@ make sweet_defconfig
 # MIUI variant — das Overlay liegt nur auf miui/test:
 git show miui/test:arch/arm64/configs/sweet_miui.config > /tmp/sweet_miui.config
 scripts/kconfig/merge_config.sh arch/arm64/configs/sweet_defconfig /tmp/sweet_miui.config
-make olddefconfig && make -j$(nproc) Image.gz dtb.img dtbo.img
+make olddefconfig && make -j$(nproc) Image.gz dtb.img dtbo.img modules
 # ZIP:
 cp arch/arm64/boot/Image.gz arch/arm64/boot/dtb.img arch/arm64/boot/dtbo.img anykernel/
+cp drivers/thermal/k6a_gov/k6a_gov.ko anykernel/
 cd anykernel && zip -r9 ../Badazz-kernel-sweet-v4.14.369-buildNNN-aosp.zip . -x "*.git*"
 ```
 
@@ -185,6 +186,12 @@ echo 0 > /sys/kernel/k6a_gov/enable  # kill switch
 ```
 
 k6a-ctl: `check_module.sh` validates delegated/profile, WebUI shows gov status live.
+
+**CI `Lockdep Test Build` = compile check only.** It configures
+`CONFIG_PROVE_LOCKING=y` + `CONFIG_DEBUG_ATOMIC_SLEEP=y` and builds `Image.gz`
+**and** `k6a_gov.ko` (since `CONFIG_K6A_GOV=m` the governor would otherwise be
+invisible to that job). It never *runs* lockdep — a real lockdep report only ever
+appears on-device in `dmesg`.
 
 ```bash
 # USB health
