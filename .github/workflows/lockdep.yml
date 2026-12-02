@@ -113,10 +113,13 @@ jobs:
             echo "entsteht erst beim Booten on-device (dmesg)."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Artefakt ist KEIN Flash-Material: CONFIG_FORTIFY_SOURCE=y + GCC 13.3
+      # bootloopt (AGENTS.md, Fallen Nr. 2), vermagic/debug weichen vom
+      # Release ab. Name macht das unmisskennlich — nur zum Anschauen.
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lockdep-image
+          name: lockdep-compile-check-DO-NOT-FLASH
           path: |
             arch/arm64/boot/Image.gz
             drivers/thermal/k6a_gov/k6a_gov.ko
