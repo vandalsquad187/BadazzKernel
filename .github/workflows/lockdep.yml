@@ -74,8 +74,18 @@ jobs:
       # Report entsteht erst on-device (dmesg). Gebaut wird ausserdem
       # k6a_gov.ko — seit CONFIG_K6A_GOV=m faellt das sonst still weg,
       # obwohl der Governor die eigentliche Thermal-Logik ist.
-      # Fallback, falls das %.ko-Ziel an Modpost/.tmp_versions scheitert:
-      #   make ... modules   (bzw. M=drivers/thermal/k6a_gov modules)
+      #
+      # Warum "make modules" und nicht das einzelne Ziel
+      # "drivers/thermal/k6a_gov/k6a_gov.ko": die %.ko-Regel des Top-Level-
+      # Makefiles (Zeile 1950) baut direkt im Leaf-Verzeichnis, und der
+      # Hash kommt aus dem ELTERN-Makefile (drivers/thermal/Makefile:72
+      # subdir-ccflags-y += -DK6A_BUILD_HASH=...), das Makefile.lib:11 nur
+      # beim Abstieg durch dieses Verzeichnis in KBUILD_SUBDIR_CCFLAGS
+      # uebernimmt. Ohne den Abstieg: #error "K6A_BUILD_HASH missing"
+      # (Lockdep #26). M=drivers/thermal/k6a_gov wuerde genauso scheitern
+      # (externer Build sieht das Eltern-Makefile auch nicht).
+      # make modules ist dagegen im Haupt-Build erprobt, und sweet_defconfig
+      # hat nur zwei =m-Module (K6A_GOV, MMC_TEST) — der Aufwand ist minimal.
       # -------------------------------------------------------
       - name: Compile check (PROVE_LOCKING + DEBUG_ATOMIC_SLEEP) — kein Lockdep-Lauf
         run: |
@@ -90,10 +100,10 @@ jobs:
           grep -E "CONFIG_(PROVE_LOCKING|DEBUG_ATOMIC_SLEEP|FORTIFY_SOURCE|DEBUG_OBJECTS_WORK|DEBUG_LIST)=" .config
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabihf- -j$(nproc) Image.gz
           ls -la arch/arm64/boot/Image.gz
-          # k6a_gov.ko unter denselben DEBUG-Optionen — %.ko-Regel aus dem
-          # Top-Level-Makefile (KBUILD_MODULES=1 + Makefile.modpost).
-          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabihf- -j$(nproc) drivers/thermal/k6a_gov/k6a_gov.ko
-          test -f drivers/thermal/k6a_gov/k6a_gov.ko || { echo "::error::k6a_gov.ko wurde nicht gebaut (Fallback: make modules)"; exit 1; }
+          # k6a_gov.ko unter denselben DEBUG-Optionen (siehe Kommentar oben,
+          # warum hier der volle modules-Durchlauf noetig ist).
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabihf- -j$(nproc) modules
+          test -f drivers/thermal/k6a_gov/k6a_gov.ko || { echo "::error::k6a_gov.ko wurde nicht gebaut"; exit 1; }
           ls -la drivers/thermal/k6a_gov/k6a_gov.ko
           {
             echo "### Compile-Check — kein Lockdep-Lauf"
