@@ -234,7 +234,8 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 - **CI**: push to `main` → Dual-Build-Artefakte (~13–17 min); Release nur per `workflow_dispatch` mit Input
   `draft` (**Default `true`**): erst `target_commitish` des Drafts gegen die Build-SHA prüfen, dann den Draft
   löschen — so entsteht kein öffentlicher Tag. `draft: false` ist eine bewusste Produktentscheidung (neues
-  „latest“ für Release-/Telegram-Follower), **nie** ein Testlauf. Poll with
+  „latest“ für Release-/Telegram-Follower), **nie** ein Testlauf — konkreter Aufruf:
+  `gh workflow run build-kernel.yml -f draft=false`. Poll with
   `gh run view <id> --repo vandalsquad187/BadazzKernel --json status,conclusion` in `sleep 55`
   loops, **timeout ≥ 1700000 ms**. Releases: `gh release list --repo vandalsquad187/BadazzKernel --limit 3`.
 - **Syntax-check before push** (see `docs/devlog/local-build-notes.md`), always pristine-compared.

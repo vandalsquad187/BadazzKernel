@@ -21,6 +21,15 @@
   Workflow-Datei und geht durch. Konflikte in den stock-blockierten USB-Dateien
   folgen dem MIUI-Profil;unksollte main-Änderungen fließen normal ein. Harte
   Merge-Fails brechen den Job sichtbar (manueller merge erforderlich).
+  - **Probe vor dem Merge**: erst ohne `-X` gemergt, die unmerged Pfade mit
+    `--diff-filter=U` eingesammelt, Probe verworfen (beide Merges mit `|| true`,
+    damit `set -e` nicht abbricht) — dann als `::warning::`-Annotation und im
+    `$GITHUB_STEP_SUMMARY`, weil `-X ours` diese Dateien sonst still zu Gunsten
+    `miui/test` entscheidet. **Pfade unter `.github/workflows/` werden gefiltert**:
+    diese Divergenz ist gewollt (s. o. Token-Regel), sonst stünde die Warnung bei
+    jedem Lauf und die Warnung stäubt ab. Ein Gitlink-Konflikt am Submodul-Pin
+    taucht als Treffer auf und führt danach wie bisher zum lauten `::error::` des
+    echten Merges.
 - ccache-Keys pro Variante (`-aosp` / `-miui`) — untereinander nicht verdrängend.
 - Config-Pfad: "Integrate NoMount"-Step (pinned `NOMOUNT_REF`, rendert `fs/nomount` frisch)
   → `make sweet_defconfig` (aosp) / `merge_config.sh sweet_defconfig sweet_miui.config`
@@ -37,10 +46,20 @@
 - **Release** (separater Job `needs: [build]`, **nur bei `workflow_dispatch`** —
   seit `f2b059635`/Build399-Lesson erzeugen Pushes auf `main` bewusst keine
   Releases mehr, Flash-Quelle sind die Run-Artefakte): der `release`-Job
-  lädt $# alle artifacts nach `dist/` (`merge-multiple: true`) und erzeugt via
+  lädt alle artifacts nach `dist/` (`merge-multiple: true`) und erzeugt via
   softprops **EIN Release** `v${VERSION}-badazz-build${run_number}` mit **beiden zips**
   (`files: dist/Badazz-kernel-sweet-*.zip`). Die Release-Body-Datei wird im Job
   selbst erzeugt (`body.md`, echter `git log`-Changelog) — nicht mehr als wörtliches
   `$(git log …)` im body-Template.
+  - **Input `draft` (boolean, Default `true`)**: ohne Angabe entsteht nur ein
+    **Draft** — kein öffentlicher Tag. `target_commitish: ${{ github.sha }}`
+    (die gebaute SHA, nicht der Branch-Name; vorher speicherte GitHub
+    `target=main`, Tag und ZIP konnten damit auseinanderlaufen). Ablauf:
+    Draft-`target_commitish` gegen die Build-SHA prüfen, dann löschen — oder
+    bewusst veröffentlichen. **Echter Release:**
+    `gh workflow run build-kernel.yml -f draft=false`.
+  - Die UAPI im Body kommt als Job-Output `build.outputs.uapi` — der Job hat
+    keinen Submodul-Checkout und liest `KernelSU-Next/uapi/supercall.h` nicht
+    selbst; fehlt der Output, bricht der Body-Schritt mit `::error::` ab.
 - Timings (warm): 15–20 min für beide Beine inkl. release; Build 353 (single) lag
   bei 18m9s. `gh run list` / `gh run watch <id>` to follow
