@@ -1,0 +1,8 @@
+# Single source of truth for release-facing versions.
+#   BADAZZ  = kernel release version: anykernel/anykernel.sh kernel.string,
+#             CONFIG_LOCALVERSION in arch/arm64/configs/sweet_defconfig and
+#             the LOCALVERSION sed in .github/workflows/build-kernel.yml
+#   K6A_CTL = current k6a-ctl release (README companion section)
+# Read by: .github/workflows/build-kernel.yml, tools/k6a_gov_host_test/run.sh
+BADAZZ=1.3.2
+K6A_CTL=1.6.11

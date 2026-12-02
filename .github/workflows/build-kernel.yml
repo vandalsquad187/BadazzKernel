@@ -172,11 +172,38 @@ jobs:
           echo "full=$VERSION.$PATCHLEVEL.$SUBLEVEL" >> $GITHUB_OUTPUT
           echo "short=$VERSION.$PATCHLEVEL.$SUBLEVEL" >> $GITHUB_OUTPUT
 
+      # -------------------------------------------------------
+      # Schritt 4b: Projekt-Versionen — single source of truth ist das
+      # File VERSION (BADAZZ / K6A_CTL). Nichts darf diese Werte mehr
+      # hartkodieren; der Doc-Drift-Guard prueft die Verbraucher dagegen.
+      # -------------------------------------------------------
+      - name: Extract project version
+        id: proj_ver
+        run: |
+          BADAZZ=$(sed -n 's/^BADAZZ=//p' VERSION | head -1)
+          K6A_CTL=$(sed -n 's/^K6A_CTL=//p' VERSION | head -1)
+          [ -n "$BADAZZ" ] || { echo "::error::VERSION: BADAZZ fehlt"; exit 1; }
+          [ -n "$K6A_CTL" ] || { echo "::error::VERSION: K6A_CTL fehlt"; exit 1; }
+          echo "badazz=$BADAZZ" >> $GITHUB_OUTPUT
+          echo "k6a_ctl=$K6A_CTL" >> $GITHUB_OUTPUT
+
+      # KSU-Version aus der Formel in KernelSU-Next/kernel/Kbuild
+      # (Zeile 164: git rev-list --count HEAD, Zeile 174: 35000 + das).
+      # NICHT aus KernelSU-Next/kernel/Makefile — der 39-Zeilen-Wrapper
+      # enthaelt keine KSU_VERSION, deshalb war der Wert vorher leer
+      # (Build491-Befund: "KSU:    v (UAPIv2)"). fetch-depth: 0 +
+      # submodules: true holt die volle Submodul-Historie, rev-list
+      # --count liefert damit dieselbe Zahl wie das Kbuild.
       - name: Extract KSU version
         id: ksu_ver
         run: |
-          KSU_VER=$(grep "KSU_VERSION=" KernelSU-Next/kernel/Makefile | head -1 | sed 's/.*KSU_VERSION=//')
+          CNT=$(git -C KernelSU-Next rev-list --count HEAD 2>/dev/null || echo 0)
+          KSU_VER=$((35000 + CNT))
+          [ "$KSU_VER" -gt 35000 ] || { echo "::error::KSU_VER=$KSU_VER unplausibel (cnt=$CNT) — Submodul-Historie fehlt?"; exit 1; }
+          UAPI=$(grep -oE 'KERNEL_SU_UAPI_VERSION = [0-9]+' KernelSU-Next/uapi/supercall.h | grep -oE '[0-9]+$')
+          [ -n "$UAPI" ] || { echo "::error::UAPI-Version nicht lesbar (uapi/supercall.h)"; exit 1; }
           echo "version=$KSU_VER" >> $GITHUB_OUTPUT
+          echo "uapi=$UAPI" >> $GITHUB_OUTPUT
 
       # -------------------------------------------------------
       # Schritt 5: Kernel + Device Trees konfigurieren
@@ -194,13 +221,30 @@ jobs:
             make sweet_defconfig
           fi
           # Build-Nummer in Kernel-Version einbetten (Identifikation per uname/dmesg)
-          sed -E -i 's/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-BadazzKernel-sweet-v1.3.2-build${{ github.run_number }}-${{ matrix.variant }}"/' .config
+          # Version kommt aus VERSION (BADAZZ), nicht hartkodiert.
+          BADAZZ="${{ steps.proj_ver.outputs.badazz }}"
+          sed -E -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"-BadazzKernel-sweet-v${BADAZZ}-build${{ github.run_number }}-${{ matrix.variant }}\"/" .config
           grep -E "^CONFIG_LOCALVERSION=" .config
           grep -qF 'build${{ github.run_number }}-${{ matrix.variant }}' .config || { echo "::error::LOCALVERSION patch failed"; exit 1; }
           sed -i 's/CONFIG_LLVM_POLLY=y/# CONFIG_LLVM_POLLY is not set/' .config
           grep -q 'CONFIG_CC_STACKPROTECTOR_STRONG=y' .config || \
             echo 'CONFIG_CC_STACKPROTECTOR_STRONG=y' >> .config
           make olddefconfig
+
+      # -------------------------------------------------------
+      # Schritt 5b: Versions-Konsistenz — laeuft in BEIDEN Legs.
+      # Der miui-Leg checkt miui/test aus: entscheidet der Resync-Merge
+      # eine Datei still zugunsten von miui/test (-X ours), weicht sie
+      # hier von VERSION ab und der Build faellt auf.
+      # -------------------------------------------------------
+      - name: Assert version consistency (VERSION <-> anykernel.sh <-> .config)
+        run: |
+          BADAZZ="${{ steps.proj_ver.outputs.badazz }}"
+          grep -qE "^kernel\.string=.* v${BADAZZ}$" anykernel/anykernel.sh || {
+            echo "::error::anykernel/anykernel.sh kernel.string != v${BADAZZ} (VERSION) — evtl. -X-ours-Drift auf miui/test"; exit 1; }
+          grep -qE "^CONFIG_LOCALVERSION=\"-BadazzKernel-sweet-v${BADAZZ}-build" .config || {
+            echo "::error::.config LOCALVERSION != v${BADAZZ} (VERSION)"; exit 1; }
+          echo "Versions-Konsistenz OK: v${BADAZZ} (anykernel.sh + .config)"
 
       # -------------------------------------------------------
       # Schritt 6: Kritische Kernel-Configs validieren
@@ -373,7 +417,7 @@ jobs:
           VARIANT="${{ matrix.variant }}"
           echo "=== Build abgeschlossen ($VARIANT) ==="
           echo "Kernel: Badazz-kernel v${VERSION}-badazz-build${{ github.run_number }}-$VARIANT"
-          echo "KSU:    v${KSU_VER} (UAPIv2)"
+          echo "KSU:    v${KSU_VER} (UAPIv${{ steps.ksu_ver.outputs.uapi }})"
           echo "ZIP:    Badazz-kernel-sweet-v${VERSION}-build${{ github.run_number }}-$VARIANT.zip"
 
   # -----------------------------------------------------------
@@ -395,6 +439,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 12
+          submodules: true   # UAPI-Version aus KernelSU-Next/uapi/supercall.h
 
       - name: Versionsauszug
         id: ver
@@ -418,11 +463,13 @@ jobs:
 
       - name: Release-Body vorbereiten
         run: |
+          UAPI=$(grep -oE 'KERNEL_SU_UAPI_VERSION = [0-9]+' KernelSU-Next/uapi/supercall.h | grep -oE '[0-9]+$')
+          [ -n "$UAPI" ] || { echo "::error::UAPI-Version nicht lesbar (uapi/supercall.h)"; exit 1; }
           {
             echo "**Badazz-kernel** für sweet (sweetin / sweet_k6a)"
             echo
             echo "- **Basis:** ${{ steps.ver.outputs.short }}-openela-rc1-perf"
-            echo "- **Root:** KernelSU-Next (UAPIv2)"
+            echo "- **Root:** KernelSU-Next (UAPIv${UAPI})"
             echo "- **Manager:** KernelSU-Next Manager APK installieren"
             echo "- **2 Builds pro Release:** \`-aosp.zip\` (Stock/HOS/LOS) und \`-miui.zip\` (MIUI: stock-USB-Profil)"
             echo "- **Integrität:** \`SHA256SUMS\` im Release — vor dem Flashen prüfen"

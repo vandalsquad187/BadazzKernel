@@ -30,4 +30,23 @@ RD_GPU=$(grep '`gpu_caps` | RW' "$README" | grep -o '`[0-9][0-9 ]*`' | head -1 |
 [ -n "$G_CDT" ] && [ "$G_CDT" = "$RD_CDT" ] || { echo "DOC-DRIFT: cd_thresholds GAMING Code=$G_CDT vs README=$RD_CDT"; exit 1; }
 [ -n "$G_GPU" ] && [ "$G_GPU" = "$RD_GPU" ] || { echo "DOC-DRIFT: gpu_caps GAMING Code=$G_GPU vs README=$RD_GPU"; exit 1; }
 
-echo "DOC-DRIFT: OK (hysteresis $CODE_FAST/$CODE_NORM, version $VERCODE, cd_ladder=1, GAMING cdt=$G_CDT gpu=$G_GPU)"
+# Doc-Drift-Guard Teil 3: Versionsquellen (File VERSION) gegen ihre
+# Verbraucher — faengt die -X-ours-Drift auf miui/test (anykernel.sh,
+# sweet_defconfig) und die Versionsdrift in README/AGENTS (k6a-ctl,
+# Submodul-Pin).
+ROOT=../..
+BADAZZ=$(sed -n 's/^BADAZZ=//p' "$ROOT/VERSION" | head -1)
+K6A_CTL=$(sed -n 's/^K6A_CTL=//p' "$ROOT/VERSION" | head -1)
+[ -n "$BADAZZ" ] || { echo "DOC-DRIFT: VERSION ohne BADAZZ"; exit 1; }
+[ -n "$K6A_CTL" ] || { echo "DOC-DRIFT: VERSION ohne K6A_CTL"; exit 1; }
+grep -qE "^kernel\.string=.* v${BADAZZ}$" "$ROOT/anykernel/anykernel.sh" || { echo "DOC-DRIFT: anykernel.sh kernel.string != v${BADAZZ} (VERSION)"; exit 1; }
+grep -qE "^CONFIG_LOCALVERSION=\"-BadazzKernel-sweet-v${BADAZZ}" "$ROOT/arch/arm64/configs/sweet_defconfig" || { echo "DOC-DRIFT: sweet_defconfig LOCALVERSION != v${BADAZZ} (VERSION)"; exit 1; }
+grep -q 'steps.proj_ver.outputs.badazz' "$ROOT/.github/workflows/build-kernel.yml" || { echo "DOC-DRIFT: build-kernel.yml liest LOCALVERSION nicht aus VERSION (hartkodiert?)"; exit 1; }
+grep -q "Current release \*\*v${K6A_CTL}\*\*" "$README" || { echo "DOC-DRIFT: README k6a-ctl Current release != v${K6A_CTL} (VERSION)"; exit 1; }
+grep -q "k6a-ctl v${K6A_CTL}" "$README" || { echo "DOC-DRIFT: README k6a-ctl-Version != v${K6A_CTL} (VERSION)"; exit 1; }
+PIN=$(git -C "$ROOT" ls-tree HEAD KernelSU-Next | awk '{print substr($3,1,8)}')
+[ -n "$PIN" ] || { echo "DOC-DRIFT: Gitlink KernelSU-Next nicht lesbar (kein Git-Checkout?)"; exit 1; }
+grep -q "$PIN" "$README" || { echo "DOC-DRIFT: README nennt Submodul-Pin nicht $PIN"; exit 1; }
+grep -q "$PIN" "$ROOT/AGENTS.md" || { echo "DOC-DRIFT: AGENTS.md nennt Submodul-Pin nicht $PIN"; exit 1; }
+
+echo "DOC-DRIFT: OK (hysteresis $CODE_FAST/$CODE_NORM, version $VERCODE, cd_ladder=1, GAMING cdt=$G_CDT gpu=$G_GPU, BADAZZ v$BADAZZ, k6a-ctl v$K6A_CTL, pin $PIN)"

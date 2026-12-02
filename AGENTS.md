@@ -261,7 +261,7 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   `certs/verity.x509.pem`, nur von x86-cuttlefish referenziert (wird nicht
   gebaut); `sweet_defconfig` hat `SYSTEM_TRUSTED_KEYS=""`. Kein Secret.
 - **KernelSU-Next-Pin: manuell bumpen, nie auto-force** — Submodul @
-  `7abf1c77` auf Branch `dev-upstream-merge` (eigener Fork
+  `507203ee` auf Branch `dev-upstream-merge` (eigener Fork
   `vandalsquad187/KernelSU-Next`, URL in `.gitmodules`; Fork-Default `dev`
   liegt *hinter* dem Pin — kein Dependabot-`gitsubmodule`, das würde gegen
   `dev` „downgraden“). Wöchentlicher `ksu-pin-check.yml` vergleicht nur mit
@@ -391,6 +391,6 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 | `codm-methodology.md` | CODM-FPS-Messmethodik r24–r45 (Varianz, Gates, Mess-Werkzeuge) |
 | `build-scopes-and-rounds.md` | Build-Scope-Reports 350–462 + Runden-Berichte r8–r16 (chronologisch) |
 | `misc-backlog.md` | TODO-Tunings-Backlog + Device-Cherry-Picks |
-| `gov-version-changelog.md` | README-Archiv: k6a_gov-Versionstabellen v1.6.0 → v1.7.6 |
+| `gov-version-changelog.md` | README-Archiv: k6a_gov-Versionstabellen v1.6.0 → v1.7.7 |
 | `readme-usb-fixedbugs.md` | README-Archiv: USB-Status (Faults 1–4) + Fixed-Bugs-Tabelle (v1.3.2) |
 | `susfs-priority-audit.md` | Audit `susfs_priority.c` (Build 478): Race-Fix, Flag-Lock, Scope-Doku, offene Secondary-User-A/B |

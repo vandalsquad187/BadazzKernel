@@ -6,10 +6,26 @@ on:
     paths:
       - 'drivers/thermal/k6a_gov/**'
       - 'tools/k6a_gov_host_test/**'
+      # Teil 3 des Doc-Drift-Guards liest diese Dateien (Versionsquellen
+      # und -verbraucher) — ohne die Pfade laeuft der Guard nicht mit.
+      - 'VERSION'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'anykernel/**'
+      - 'arch/arm64/configs/sweet_defconfig'
+      - '.github/workflows/build-kernel.yml'
+      - '.github/workflows/host-test.yml'
   pull_request:
     paths:
       - 'drivers/thermal/k6a_gov/**'
       - 'tools/k6a_gov_host_test/**'
+      - 'VERSION'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'anykernel/**'
+      - 'arch/arm64/configs/sweet_defconfig'
+      - '.github/workflows/build-kernel.yml'
+      - '.github/workflows/host-test.yml'
   workflow_dispatch:
 
 permissions:
@@ -25,8 +41,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Cone-Mode: gelistete Verzeichnisse + alle Root-Dateien
+          # (README.md, VERSION, AGENTS.md) — verifiziert mit git 2.56.
           sparse-checkout: |
             drivers/thermal/k6a_gov
             tools/k6a_gov_host_test
+            anykernel
+            arch/arm64/configs
+            .github/workflows
       - name: State machine host test
         run: tools/k6a_gov_host_test/run.sh
