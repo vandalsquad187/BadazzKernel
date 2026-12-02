@@ -152,3 +152,24 @@ tools/k6a_gov_host_test/k6a_host_test
 
 # local NoMount stub for olddefconfig — CI re-clones real tree via setup.sh
 /fs/nomount/
+
+#
+# Badazz: Pfade, die committbar bleiben muessen (sonst braucht jedes neue
+# Workflow/Patch wieder "git add -f" — die alte Falle, siehe AGENTS.md).
+# MUSS NACH den Mustern stehen, die es aufhebt: ".*" (Punkt-Dateien),
+# "*.patch" (Patch-Dateien), "patches" (quilt) und "anykernel/".
+# Guard: scripts/prepare-tree.sh prueft diese Pfade mit
+# "git check-ignore -q --no-index" und bricht den Build ab, falls ein
+# Muster sie doch wieder erfasst.
+#
+!.github/
+!.gitmodules
+!.gitattributes
+!.elts/
+!patches/
+!patches/*.patch
+!anykernel/
+# Build-Artefakte in anykernel/ duerfen weiterhin nicht rein
+# (Image.gz/dtb.img/dtbo.img/k6a_gov.ko landen dort beim Bauen)
+anykernel/*.img
+anykernel/*.zip

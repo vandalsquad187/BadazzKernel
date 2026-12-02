@@ -206,7 +206,7 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 | `CONTRIBUTING.md` | Upstream kernel contribution guide (not project-specific) |
 | `Documentation/` | **Stock Linux 4.14 kernel docs** (6090 files). No project content — do not put Badazz docs here |
 | `anykernel/` | AnyKernel3 flash template used by CI |
-| `.github/workflows/build-kernel.yml` | The CI that produces the flashable ZIP + release. ⚠️ `.gitignore` listet `.github` → **`git add -f .github/workflows/build-kernel.yml`** |
+| `.github/workflows/build-kernel.yml` | The CI that produces the flashable ZIP + release. `.gitignore` hebt `.github/` per Negation wieder auf, der Guard in `scripts/prepare-tree.sh` prüft das (`git check-ignore -q --no-index`) — **kein `git add -f` mehr** |
 
 
 ## CI (`build-kernel.yml`) — Kurzfassung
@@ -216,7 +216,7 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   (seit `f2b059635`, Build399-Lesson), 13–17 min;
   `miui/**` → nur Artefakte; **Pushes via GITHUB_TOKEN feuern kein CI**.
 - `.github`-Push-Sicherheit: der miui-Resync-Job muss `.github/` nach dem Merge auf Branch-Stand
-  zurücksetzen (Token darf Workflows nicht pushen); `.gitignore` listet `.github` → `git add -f`.
+  zurücksetzen (Token darf Workflows nicht pushen).
 - Poll: `gh run view <id> --repo vandalsquad187/BadazzKernel --json status,construction` in
   `sleep 55`-Schleifen, **timeout ≥ 1700000 ms**; `gh release list --limit 3`.
 - Vor jedem Push: Syntax-Check-Rezept in [`docs/devlog/local-build-notes.md`](docs/devlog/local-build-notes.md)
@@ -339,6 +339,15 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
     ab 2 Paketen zusätzlich B8-Gate-Fix (**483**: `strsep`-Mutation → Parse-Copy).
     Details: `docs/devlog/susfs-priority-audit.md`.
 
+13. **`k6a_gov.ko` baut nur über `make modules`**: das einzelne Ziel
+    (`make drivers/thermal/k6a_gov/k6a_gov.ko`) und `make M=drivers/thermal/k6a_gov`
+    scheitern mit `#error "K6A_BUILD_HASH missing - drivers/thermal/Makefile must pass
+    subdir-ccflags-y"` — der Hash kommt über `subdir-ccflags-y` aus
+    `drivers/thermal/Makefile` und erreicht das Leaf-Verzeichnis nur beim Abstieg durch
+    `make modules`. Das `#error` ist das Fail-safe-Verhalten (Lockdep #26), kein Bug;
+    `sweet_defconfig` hat nur zwei `=m`-Module, der volle `modules`-Durchlauf kostet
+    fast nichts.
+
 ## Fallen (Pflichtkenntnisse)
 
 1. **`pidof` sieht die Prozesse hier nicht** — `k6a-controller` (comm=`sh`),
@@ -359,7 +368,8 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
    immer per Heredoc `git commit -q -F - <<'EOF'`.
 4. **Phantom-Killer**: Background/nohup-Worker sterben nach ~8,5 min (Android) — Dauertasks
    nur via `run/`-Files bzw. Foreground. Hängender Tool-Call = Orphan hält die Pipe →
-   `$SU -c "sh $HOME/tmp/cap_scan.sh kill"`. Repo-Falle: `.gitignore` enthält `.github`.
+   `$SU -c "sh $HOME/tmp/cap_scan.sh kill"`. `.gitignore` ignoriert `.github/` nicht mehr
+   (Negation + Guard in `scripts/prepare-tree.sh`).
 5. **`uname`/`/proc/version` sind gespoofed** (BRENE/SUSFS `SPOOF_UNAME`): Melden
    `6.12.0-android16-6.12-perf-…` — **REAL ist 4.14.369-badazz**. `zcat /proc/config.gz`
    zeigt ebenfalls den Spoof-Kontext und ist **kein** Beweis gegen `sweet_defconfig`

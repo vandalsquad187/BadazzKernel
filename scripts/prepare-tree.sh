@@ -36,6 +36,39 @@ for arg in "$@"; do
   esac
 done
 
+# --- 0) .gitignore-Guard -----------------------------------------------
+# Kritische Pfade duerfen nicht mehr von .gitignore erfasst sein: sonst
+# braucht jede neue Workflow-/Patch-Datei wieder "git add -f" (die alte
+# Falle, dokumentiert in AGENTS.md). "git check-ignore --no-index" prueft
+# die Muster unabhaengig vom Tracking-Status — ein getrackter Pfad kann
+# also trotzdem als ignoriert auffallen. exit 0 hier = ignoriert = Fehler.
+# Laeuft in beiden Workflows (build-kernel.yml / lockdep.yml) mit, ein
+# Rueckfall bricht deshalb den Build ab.
+GUARD_PATHS=(
+  .github/workflows/build-kernel.yml
+  .github/workflows/lockdep.yml
+  .github/workflows/host-test.yml
+  .github/workflows/ksu-pin-check.yml
+  .gitmodules
+  .gitattributes
+  patches/ksu-prctl-gate.patch
+  patches/fix-sucompat-sh-redirect.patch
+  anykernel/anykernel.sh
+  scripts/prepare-tree.sh
+)
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  for p in "${GUARD_PATHS[@]}"; do
+    if git check-ignore -q --no-index "$p"; then
+      echo "prepare-tree: $p wird noch von .gitignore ignoriert (neues File brauchte 'git add -f')" >&2
+      git check-ignore -v --no-index "$p" >&2 || true
+      exit 1
+    fi
+  done
+  echo "prepare-tree: .gitignore-Guard OK (${#GUARD_PATHS[@]} Pfade)"
+else
+  echo "prepare-tree: kein Git-Work-Tree — .gitignore-Guard uebersprungen"
+fi
+
 # --- 1) Submodul -------------------------------------------------------
 # Im Submodul-Checkout ist KernelSU-Next/.git eine Datei (Gitlink), kein
 # Verzeichnis — deshalb -e und nicht -d, sonst wird bei jedem Lauf neu
