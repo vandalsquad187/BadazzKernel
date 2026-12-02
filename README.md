@@ -181,9 +181,10 @@ conflicts; non-conflicting main changes flow in normally, merge commit is
 (no release). Runtime ~13–17 min warm; `gh run list` / `gh run watch <id>`.
 
 > **Supported defconfig:** only **`sweet_defconfig`** (aosp + miui overlay) is built and
-> tested in CI. Legacy defconfigs (`tucana`, `toco`, `phoenix`, `davinci`), the AOSP
-> emulator ones (`cuttlefish`, `ranchu64`) and the stale generated `stock_defconfig`
-> (Linux 4.14.180) were removed as **unmaintained** — no CI, no flash testing, no support.
+> tested in CI. Legacy defconfigs (`tucana`, `toco`, `phoenix`, `davinci`) and the AOSP
+> emulator ones (`cuttlefish`, `ranchu64`) were removed as **unmaintained** — no CI, no
+> flash testing, no support. (`stock_defconfig` stays: `kernel/Makefile` hard-depends on
+> it for the IKCONFIG copy embedded in the image; it is not built or supported.)
 
 ---
 
