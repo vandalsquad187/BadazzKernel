@@ -12,6 +12,12 @@ REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$REPO_ROOT"
 
 NOMOUNT_REF=8f05de794901a637e554c6566866be893748df69
+# sha256 von kernel/setup.sh bei NOMOUNT_REF. Gegenstelle: THIRD_PARTY.md,
+# Abschnitt NoMount (Pin-Drift-Guard, Abschnitt 0b). Die Werte hier steuern
+# den Build; die Doku muss mitschreiben. Der Download wird VOR der Ausfuehrung
+# mit sha256sum -c gegen diesen Wert geprueft — der Pin allein macht den
+# Inhalt nur dann unveraenderlich, wenn die Summe mitlaeuft.
+NOMOUNT_SETUP_SHA256=d87fa9eec2b5b886a1d77f3cc28b04d4e8b466dcbe5408764f14663387ab3838
 KSU_PATCHES=(
   patches/ksu-prctl-gate.patch
   patches/fix-sucompat-sh-redirect.patch
@@ -69,6 +75,35 @@ else
   echo "prepare-tree: kein Git-Work-Tree — .gitignore-Guard uebersprungen"
 fi
 
+# --- 0b) Pin-Drift-Guard (THIRD_PARTY.md <-> prepare-tree.sh) ----------
+# THIRD_PARTY.md dokumentiert den NoMount-Pin und die sha256 von setup.sh;
+# hier stehen die steuernden Werte. Stimmt die Doku nicht, bricht der Build
+# ab, statt dass zwei Werte still auseinanderlaufen (Stil: DOC-DRIFT im
+# host-test). Laeuft immer, auch bei --skip-nomount.
+third_party_drift_check() {
+  local doc=THIRD_PARTY.md doc_ref doc_sha
+  if [ ! -f "$doc" ]; then
+    echo "prepare-tree: $doc fehlt — Pin-Drift-Guard nicht ausfuehrbar" >&2
+    return 1
+  fi
+  # NoMount-Abschnitt isolieren ( sonst wuerde der KSU-Pin matchen ),
+  # dann Pin und setup.sh-sha256 extrahieren.
+  doc_ref=$(awk '/maxsteeel\/nomount/{s=1;next} /^## /{s=0} s' "$doc" \
+    | sed -n 's/.*Pin: `\([0-9a-f]\{40\}\)`.*/\1/p' | head -n1)
+  doc_sha=$(grep -F 'kernel/setup.sh' "$doc" \
+    | sed -n 's/.*`\([0-9a-f]\{64\}\)`.*/\1/p' | head -n1)
+  if [ "$doc_ref" != "$NOMOUNT_REF" ]; then
+    echo "prepare-tree: Pin-Drift: THIRD_PARTY.md NoMount-Pin '${doc_ref:-<fehlt>}' != NOMOUNT_REF '$NOMOUNT_REF'" >&2
+    return 1
+  fi
+  if [ "$doc_sha" != "$NOMOUNT_SETUP_SHA256" ]; then
+    echo "prepare-tree: Pin-Drift: THIRD_PARTY.md setup.sh-sha256 '${doc_sha:-<fehlt>}' != Skript '$NOMOUNT_SETUP_SHA256'" >&2
+    return 1
+  fi
+  echo "prepare-tree: Pin-Drift-Guard OK (NOMOUNT_REF + setup.sh sha256 stimmen mit THIRD_PARTY.md ueberein)"
+}
+third_party_drift_check
+
 # --- 1) Submodul -------------------------------------------------------
 # Im Submodul-Checkout ist KernelSU-Next/.git eine Datei (Gitlink), kein
 # Verzeichnis — deshalb -e und nicht -d, sonst wird bei jedem Lauf neu
@@ -102,8 +137,17 @@ else
     rm -rf fs/nomount
   fi
   echo "prepare-tree: NoMount ${NOMOUNT_REF} integrieren"
+  # Nicht mehr curl|bash: erst herunterladen, sha256sum -c gegen
+  # NOMOUNT_SETUP_SHA256, erst DANN ausfuehren. Bei Abweichung bricht
+  # set -e vor bash ab; das Trap raeumt die Tempdatei auch im Fehlerfall.
+  setup_tmp=$(mktemp "${TMPDIR:-$REPO_ROOT}/nomount-setup.XXXXXX")
+  trap 'rm -f "$setup_tmp"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/maxsteeel/nomount/${NOMOUNT_REF}/kernel/setup.sh" \
-    | bash -s "${NOMOUNT_REF}"
+    -o "$setup_tmp"
+  echo "${NOMOUNT_SETUP_SHA256}  ${setup_tmp}" | sha256sum -c -
+  bash "$setup_tmp" "${NOMOUNT_REF}"
+  rm -f "$setup_tmp"
+  trap - EXIT
   if ! nomount_integrated; then
     echo "prepare-tree: NoMount-Integration unvollstaendig (nomount.c oder Marker fehlen)" >&2
     exit 1
