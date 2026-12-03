@@ -37,11 +37,14 @@ identisch mit dem Upstream-Stand vom Snapshot-Datum.
 
 - Quelle: <https://github.com/maxsteeel/nomount>
 - **Pin: `8f05de794901a637e554c6566866be893748df69`** (2026-11-10) —
-  `scripts/prepare-tree.sh:14` (`NOMOUNT_REF`).
-- Einbindung: `prepare-tree.sh:105` führt
-  `curl …/kernel/setup.sh | bash -s $NOMOUNT_REF` aus. Das Skript klont nach
+  `NOMOUNT_REF` in `scripts/prepare-tree.sh` (Gegenstelle des Pin-Drift-Guards).
+- Einbindung: der NoMount-Block in `scripts/prepare-tree.sh` lädt
+  `kernel/setup.sh` herunter, prüft sie mit `sha256sum -c` gegen die im
+  Skript stehende Konstante `NOMOUNT_SETUP_SHA256` und führt sie erst danach
+  aus (kein `curl | bash`). Das Skript klont nach
   `NoMount/` und legt den Symlink `fs/nomount → NoMount/kernel/src` an
-  (deshalb fehlt `fs/nomount` im Baum; `fs/Makefile:140` und `fs/Kconfig:323`
+  (deshalb fehlt `fs/nomount` im Baum; die `obj-$(CONFIG_NOMOUNT) += nomount/`-Zeile
+  in `fs/Makefile` und die `source "fs/nomount/Kconfig"`-Zeile in `fs/Kconfig`
   sind dagegen im Repo gesetzt und werden von `setup.sh` idempotent
   wiedergefunden).
 - Lizenz: `kernel/LICENSE` = **GPLv2** (18092 B,
