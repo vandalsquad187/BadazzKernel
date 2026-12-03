@@ -33,6 +33,15 @@ Anmerkung `ak3-core.sh`: der sichtbare Diff gegen `41f04bd` (+82/−132 Zeilen)
 ist **Upstream-Weiterentwicklung**, keine lokale Anpassung — der Blob ist
 identisch mit dem Upstream-Stand vom Snapshot-Datum.
 
+Quellen der prebuilt-Tools (Upstream-Link je Tool; sha256 siehe Tabelle):
+
+- `busybox` — GPLv2, Quelle: <https://git.busybox.net/busybox/>
+- `magiskboot` — GPLv3, Quelle: <https://github.com/topjohnwu/Magisk>
+
+Zusätzlich laufen `NOMOUNT_REF` und der KernelSU-Next-Pin in `build-info.txt`
+jedes Flash-ZIPs und im Release-Body mit — zu jedem ZIP ist der exakte
+Quellstand damit auffindbar.
+
 ## 2. `fs/nomount` — maxsteeel/nomount (nur zur Build-Zeit, nicht committet)
 
 - Quelle: <https://github.com/maxsteeel/nomount>
