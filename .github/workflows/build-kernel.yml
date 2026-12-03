@@ -417,9 +417,17 @@ jobs:
           TOOLCHAIN=$(aarch64-linux-gnu-gcc --version | head -1)
 
           # Build-Info für Debugging und User-Transparenz
+          # Quellstand je ZIP: KernelSU-Next-Gitlink + NoMount-Pin (Gegenstelle
+          # THIRD_PARTY.md). Beides steht ohne Submodul-Checkout im Tree.
+          KSU_PIN=$(git rev-parse HEAD:KernelSU-Next)
+          NOMOUNT_REF=$(sed -n 's/^NOMOUNT_REF=//p' scripts/prepare-tree.sh)
+          [ -n "$KSU_PIN" ] || { echo "::error::KSU_PIN nicht lesbar (git rev-parse HEAD:KernelSU-Next)"; exit 1; }
+          [ -n "$NOMOUNT_REF" ] || { echo "::error::NOMOUNT_REF nicht lesbar (scripts/prepare-tree.sh)"; exit 1; }
           cat > anykernel/build-info.txt << EOF
           KERNEL_VERSION=${VERSION}
           KSU_VERSION=${KSU_VER}
+          KSU_PIN=${KSU_PIN}
+          NOMOUNT_REF=${NOMOUNT_REF}
           K6A_GOV_VERSION=${K6A_GOV_VERSION}
           VARIANT=${{ matrix.variant }}
           TOOLCHAIN=${TOOLCHAIN}
@@ -502,11 +510,18 @@ jobs:
           # keinen Submodul-Checkout und liest supercall.h nicht selbst.
           UAPI="${{ needs.build.outputs.uapi }}"
           [ -n "$UAPI" ] || { echo "::error::UAPI-Version fehlt: needs.build.outputs.uapi"; exit 1; }
+          # Quellstand je Release (corresponding source): der release-Job hat
+          # keinen Submodul-Checkout, der Gitlink ist trotzdem im Tree lesbar.
+          KSU_PIN=$(git rev-parse HEAD:KernelSU-Next)
+          NOMOUNT_REF=$(sed -n 's/^NOMOUNT_REF=//p' scripts/prepare-tree.sh)
+          [ -n "$KSU_PIN" ] || { echo "::error::KSU-Pin nicht lesbar"; exit 1; }
+          [ -n "$NOMOUNT_REF" ] || { echo "::error::NOMOUNT_REF nicht lesbar"; exit 1; }
           {
             echo "**Badazz-kernel** für sweet (sweetin / sweet_k6a)"
             echo
             echo "- **Basis:** ${{ steps.ver.outputs.short }}-openela-rc1-perf"
             echo "- **Root:** KernelSU-Next (UAPIv${UAPI})"
+            echo "- **Source-Pins:** KernelSU-Next \`@${KSU_PIN}\`, NoMount \`@${NOMOUNT_REF}\` (sha256-Details: THIRD_PARTY.md)"
             echo "- **Manager:** KernelSU-Next Manager APK installieren"
             echo "- **2 Builds pro Release:** \`-aosp.zip\` (Stock/HOS/LOS) und \`-miui.zip\` (MIUI: stock-USB-Profil)"
             echo "- **Integrität:** \`SHA256SUMS\` im Release — vor dem Flashen prüfen"
