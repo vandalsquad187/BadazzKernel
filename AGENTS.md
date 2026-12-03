@@ -282,9 +282,22 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   'kernel/config_data.gz'`. Ursache des Fehlers: der Grepp-Satz las nur das
   Root-`Makefile`, nicht die **Unterordner**-`Makefile*`/`Kbuild`/`Kconfig` —
   für künftige Löschungen sind die mitzuführen.
-  Bewusst **nicht** entfernt: `misc_debug_defconfig` (4-Zeilen-KASAN-Overlay),
-  `arch/arm64/configs/vendor/` (31 QC-SoC-Configs), Root-`uapi/` (4 Header —
-  Referenzlage ungeprüft, Inhaltsthema späterer PR).
+  Bewusst **nicht** entfernt: `misc_debug_defconfig` (4-Zeilen-KASAN-Overlay).
+- **`arch/arm64/configs/vendor/` entfernt (31 Dateien)** — 30 `*_defconfig` der
+  QCOM-SoCs (atoll, qcs403/405/610, qti-quin-gvm, sa2150p, sa8155, sdm660,
+  sdmshrike, sdmsteppe, sm8150, trinket, gen3auto) + `debugfs.config`. Einziger
+  Konsument: `scripts/build-all.py:290`
+  (`glob.glob('arch/arm*/configs/vendor/*_defconfig')`) — Stock-QCOM-Skript,
+  das kein Workflow und keine Doku referenziert. Gleicher Fall wie die
+  defconfigs aus `9fdf5ffe8344`: kein CI, kein Flash-Test, kein `sweet`-SoC
+  darunter. Eigener Commit + eigener CI-Lauf (Lehre aus Build #497).
+- **Root-`uapi/` entfernt (4 Header, Commit `51838160bf23`)** — veraltetes
+  KernelSU-UAPI: Root-`supercall.h` 180 Z. **ohne** `KERNEL_SU_UAPI_VERSION`,
+  Submodul-Fassung (`KernelSU-Next/uapi/supercall.h` @ `507203ee5ad6`) 238 Z.
+  **mit** Wert (UAPI 6), Diff 64 Z. (`+61/-3`). CI liest ausschließlich den
+  Submodulpfad (`build-kernel.yml:238`); kein Tree-Pfad zeigt auf Root-`uapi/`,
+  `drivers/kernelsu/` existiert auf main nicht (entsteht zur Build-Zeit aus dem
+  Submodul mit eigenem `uapi/`), k6a-ctl nutzt keinen der Strings.
 - **KernelSU-Next-Pin: manuell bumpen, nie auto-force** — Submodul @
   `507203ee` auf Branch `dev-upstream-merge` (eigener Fork
   `vandalsquad187/KernelSU-Next`, URL in `.gitmodules`; Fork-Default `dev`
