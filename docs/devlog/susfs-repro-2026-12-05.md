@@ -88,19 +88,16 @@ PRs):
   `/data/adb/evidence-repro` und `/data/adb` → RC=0; nicht-existenter
   Pfad → RC=2 (CLI-eigen realpath). Kein Hang (system_server lebt,
   Zygote-Loop 0, su antwortet).
-- **Run-Weg nicht verifiziert — in diesem Build unerreichbar**:
-  `susfs_run_sus_path_loop` hat weder im Kernel-Baum noch im
-  KSU-Pin `507203ee` einen Aufrufer (Definition/Deklaration bzw.
-  nur Kommentare; `setuid_hook.c:51` ruft ausschließlich
-  `ksu_handle_umount`). Der Run-Guard-Code ist eingebaut, wurde aber
-  **weder getestet noch wird er wirksam** — als Defense-in-Depth nur
-  gültig, wenn später jemand den Caller ergänzt (dann ggf. mit den
-  Hinweisen aus `misc-backlog.md`: Signatur, Performance, Patch-Weg).
-- **Loop-Inaktivität** (Backlog, `misc-backlog.md`): BRENE nutzt
-  `add_sus_path_loop` aktiv (17 Call-Stellen; u. a.
-  `config_hide_custom_recovery=1`,
-  `config_paths_hiding__non_standard_sdcard_android=1`), aber
-  `add_sus_path_loop` setzt selbst nie `AS_FLAGS_SUS_PATH` und der
-  Run-Loop feuert nicht — Einträge werden also weder initial noch neu
-  geflaggt und verstecken nichts. Funktionale Lücke im Root-Verstecken,
-  kein Sicherheitsproblem.
+- **Run-Weg in Build 509 unerreichbar** (dokumentiert, nicht
+  verifiziert): `susfs_run_sus_path_loop` hatte keinen Aufrufer.
+  **Nachgerüstet** (dieser Stand, noch nicht geflashed):
+  `patches/ksu-susfs-run-loop.patch` → `setuid_hook.c` nach
+  `ksu_handle_umount()`, `#ifdef CONFIG_KSU_SUSFS_SUS_PATH`,
+  Filter `is_appuid(new_uid)` (su/adbd setzen den Mutex nicht);
+  Guard cachen Inode-Kette `(s_dev, i_ino)` statt `path_get`;
+  `add_sus_path_loop` flaggt existierende Ziele initial.
+  **Verbraucher vorab geprüft**: BRENE `brene_sus_path_loop` aktiv
+  (mind. `/data/recovery`, `/data/local/tmp/*`).
+  **Abnahme nach Flash**: App-Startzeit `am start -W` (mehrere Läufe
+  vorher/nachher, ≥1 Loop-Eintrag) + dmesg; dann Run-Weg mit
+  LOGE/Gegenprobe verifizieren.

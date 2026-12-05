@@ -55,9 +55,11 @@ Der Original-Report hatte **4 falsche** Ursachen (SELinux-`transition`, NO_NEW_P
 
 Patches (im Repo-Layout `KernelSU-Next/…`, mit `patch -p1` geprüft):
 `patches/ksu-prctl-gate.patch` (Bestandsdatei ersetzen: fd-Gate um
-`!ksu_is_allow_uid_for_current(...)` ergänzen, Prctl-Gates um `&& current_uid().val != 0`,
-`#include "policy/allowlist.h"`) und `patches/fix-sucompat-sh-redirect.patch` (14 →
-`sizeof("/system/bin/sh")`).
+`!ksu_is_allow_uid_for_current(...)` ergänzt, Prctl-Gates um `&& current_uid().val != 0`,
+`#include "policy/allowlist.h"`), `patches/fix-sucompat-sh-redirect.patch` (14 →
+`sizeof("/system/bin/sh")`) und `patches/ksu-susfs-run-loop.patch`
+(`setuid_hook.c`: `susfs_run_sus_path_loop()` nach `ksu_handle_umount()`,
+UID-Filter `is_appuid(new_uid)`, Include `<linux/susfs.h>`).
 
 **Build 487 = gefixt und live verifiziert** (Commit `7c554c9ca9cd`, CI `Build Kernel`
 #487 success, beide Patch-Steps an aosp+miui; `git_hash=7c554c9c` im laufenden Kernel):
@@ -313,4 +315,4 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 | `readme-usb-fixedbugs.md` | README-Archiv: USB-Status (Faults 1–4) + Fixed-Bugs-Tabelle (v1.3.2) |
 | `susfs-priority-audit.md` | Audit `susfs_priority.c` (Build 478): Race-Fix, Flag-Lock, Scope-Doku, offene Secondary-User-A/B |
 | `current-state.md` | Archiv-Snapshot „Current State (Stand 2026-11-24)" — 2026-12-03 aus AGENTS.md ausgelagert, nicht gepflegt |
-| `susfs-repro-2026-12-05.md` | SUSFS-Repro `add_sus_path /data`: Zeitachse, Zähler, Mechanismus aus Code (`susfs_path.c:520–524`), Crash-Note-Korrektur, Guard-Status Build 509 (Add verifiziert, Run unerreichbar), Loop-Inaktivität |
+| `susfs-repro-2026-12-05.md` | SUSFS-Repro `add_sus_path /data`: Zeitachse, Zähler, Mechanismus aus Code (`susfs_path.c:520–524`), Crash-Note-Korrektur, Guard-Status Build 509 (Add verifiziert, Run via Patch nachgerüstet, Verbraucher-BRENE, Abnahme App-Startzeit) |

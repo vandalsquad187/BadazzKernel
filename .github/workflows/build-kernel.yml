@@ -160,6 +160,8 @@ jobs:
           awk '/arg2 == 2/{found=NR} found && NR>=found+1 && NR<=found+2 && /is_manager/{ok=1} END{exit !ok}' KernelSU-Next/kernel/supercall/supercall.c || { echo "::error::get_info Gate fehlt"; exit 1; }
           awk '/KSU_INSTALL_MAGIC2/{found=NR} found && NR>=found+1 && NR<=found+3 && /current_uid/{ok=1} END{exit !ok}' KernelSU-Next/kernel/supercall/supercall.c || { echo "::error::fd-request Gate fehlt"; exit 1; }
           grep -q 'userspace_stack_buffer("/system/bin/sh", sizeof("/system/bin/sh"))' KernelSU-Next/kernel/feature/sucompat.c || { echo "::error::sucompat NUL-Fix fehlt"; exit 1; }
+          grep -q 'susfs_run_sus_path_loop' KernelSU-Next/kernel/hook/setuid_hook.c || { echo "::error::susfs Run-Loop Caller fehlt"; exit 1; }
+          grep -q 'is_appuid(new_uid)' KernelSU-Next/kernel/hook/setuid_hook.c || { echo "::error::susfs Run-Loop UID-Filter fehlt"; exit 1; }
           test -f fs/nomount/nomount.c || { echo "::error::NoMount integration failed — fs/nomount/nomount.c missing"; exit 1; }
           grep -q 'obj-$(CONFIG_NOMOUNT) += nomount/' fs/Makefile || { echo "::error::fs/Makefile missing nomount obj line"; exit 1; }
           grep -q 'source "fs/nomount/Kconfig"' fs/Kconfig || { echo "::error::fs/Kconfig missing nomount source"; exit 1; }

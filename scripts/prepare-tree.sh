@@ -21,6 +21,7 @@ NOMOUNT_SETUP_SHA256=d87fa9eec2b5b886a1d77f3cc28b04d4e8b466dcbe5408764f14663387a
 KSU_PATCHES=(
   patches/ksu-prctl-gate.patch
   patches/fix-sucompat-sh-redirect.patch
+  patches/ksu-susfs-run-loop.patch
 )
 
 SKIP_SUBMODULE=0
@@ -59,6 +60,7 @@ GUARD_PATHS=(
   .gitattributes
   patches/ksu-prctl-gate.patch
   patches/fix-sucompat-sh-redirect.patch
+  patches/ksu-susfs-run-loop.patch
   anykernel/anykernel.sh
   scripts/prepare-tree.sh
 )

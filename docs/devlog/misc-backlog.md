@@ -70,37 +70,37 @@
   „renewing" statt „set" — rein kosmetisch, nächsten susfs-Commit
   mitpflegen (Bitmap-DEL selbst ist korrekt).
 
-- [ ] **SUSFS Loop inaktiv — `susfs_run_sus_path_loop` ohne Caller**
-  (Befund 2026-12-05, Build 509, Details `susfs-repro-2026-12-05.md`):
-  Statische Analyse ohne Kprobe (pinnt `# CONFIG_FTRACE is not set`).
-  Kernel-Baum: nur Definition (`fs/susfs/susfs_path.c`) + Deklaration
-  (`include/linux/susfs.h:211`), kein Aufruf. KSU-Pin `507203ee`: Name
-  nur in Kommentaren (`kernel/susfs/sus_path.c`), `setuid_hook.c:51`
-  ruft nur `ksu_handle_umount()` — Upstream-Forks rufen dagegen
-  `susfs_run_sus_path_loop(uid)` beim Zygote→App-Übergang. Zusätzlich
-  setzt `add_sus_path_loop` selbst nie `AS_FLAGS_SUS_PATH` (nur
-  `list_add`, `susfs_path.c:96–109`; `set_bit` nur in `add_sus_path`
-  und `run_sus_path_loop`) — Einträge werden auf diesem Build also
-  **weder initial noch neu geflaggt und verstecken nichts**.
-  **Verbraucher**: BRENE nutzt `brene_sus_path_loop` aktiv (17
-  Call-Stellen in `boot-completed.sh`/`post-fs-data.sh`; davon an
-  `config_hide_custom_recovery=1` und
-  `config_paths_hiding__non_standard_sdcard_android=1`;
-  `custom_sus_path_loop.txt` = 0 B). Funktionale Lücke im
-  Root-Verstecken, kein Sicherheitsproblem. **Optionen**:
-  (a) Caller nachrüsten — wegen Pin-Sync als Patch in `patches/` +
-  `prepare-tree.sh` (nicht als Commit im Fork, wie die anderen
-  KSU-Patches), Signatur-Anpassung Upstream `(uid)` vs. hier `(void)`,
-  und Guard-Performance: der Guard löst bei jeder Prüfung für jede
-  kritische Wurzel einen eigenen `kern_path` auf (~8 Lookups pro
-  Eintrag) — läuft der Loop an jedem Zygote→App-Übergang kostet das
-  unter dem Mutex spürbar; kritische Pfade beim Add oder lazy cachen,
-  im Run nur den billigen Mount-Wurzel-Test; Nit: `d->d_parent` im
-  Guard aktuell unkritisch (Dentry per `kern_path` referenziert),
-  strenger wäre `dget_parent` mit `dput`; (b) Doku + toten Code
-  belassen; (c) toten Code löschen. Vor (a) klären, ob überhaupt
-  jemand den Loop produktiv braucht (BRENE ja, Auswirkung obige
-  Configs).
+- [x] **SUSFS Loop inaktiv — `susfs_run_sus_path_loop` ohne Caller**
+  (Befund 2026-12-05, Build 509, Details `susfs-repro-2026-12-05.md`;
+  **Option (a) umgesetzt**, vor Option-2-Frage Verbraucher auf dem
+  Gerät gesucht):
+  - **Verbraucher bestätigt** (`grep -rn -e add_sus_path_loop -e
+    sus_path_loop /data/adb/modules /data/adb/ksu`): BRENE
+    `utils.sh:159` `brene_sus_path_loop()` → `add_sus_path_loop`,
+    17 Call-Stellen; mit aktiven Configs real mind.
+    `/data/recovery` (`config_hide_custom_recovery=1`) und
+    `/data/local/tmp/*` (`config_paths_hiding__data_local_tmp=1`);
+    `custom_sus_path_loop.txt` = 0 B; Android-non-standard-Kandidaten
+    aktuell 0.
+  - **Caller**: `patches/ksu-susfs-run-loop.patch` auf
+    `setuid_hook.c` nach `ksu_handle_umount()`, guarded
+    `CONFIG_KSU_SUSFS_SUS_PATH`, **UID-Filter
+    `is_appuid(new_uid)`** (sonst löst jeder su-/adbd-setresuid den
+    Mutex; Signatur bleibt `(void)`, Filter ersetzt das uid-Argument).
+    In `prepare-tree.sh` (`KSU_PATCHES` + `GUARD_PATHS`), CI-Assertion
+    in `build-kernel.yml` (`susfs_run_sus_path_loop` +
+    `is_appuid(new_uid)`).
+  - **Guard-Performance**: kritische Ziele lazy als Inode-Kette
+    `(s_dev, i_ino)` bis mnt_root cachen — **kein `path_get`** (keine
+    dauerhafte Mount-Referenz auf `/data`, sonst EBUSY beim Shutdown),
+    Check = eine Inode-Prüfung, kein `kern_path` pro Ziel pro Spawn.
+  - **Initial-Flag**: `add_sus_path_loop` setzt bei existierendem,
+    erlaubtem Ziel sofort `AS_FLAGS_SUS_PATH` (nicht erst beim
+    nächsten Run).
+  - **Abnahme nach Flash**: App-Startzeit (`am start -W`, mehrere
+    Läufe vorher/nachher, mind. einem Loop-Eintrag) + dmesg-Blick;
+    Flash braucht User-OK.
+  - Entfallen: (b) nur Doku, (c) Code löschen.
 
 ## Device Cherry-Pick
 - **Quelle**: `DarkKiller28/android_device_xiaomi_sm6150-common@182eb86`
