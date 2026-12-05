@@ -24,9 +24,12 @@
   `add_sus_path_loop`+`susfs_del path` rc=0, Shell stabil. TRY_UMOUNT
   bewusst nicht in der Liste (toter Config). **Crash-Note**: `add_sus_path
   /data` im Test löste Soft-Hang aus (`zygote_secondary exited 4×`, kein
-  Panic in ramoops) — Flag trifft uid≥10000-umounted; danach manueller
-  Reboot, Flag weg, alles stabil. **Nicht** mit `/data` als sus_path
-  testen. BRENE-Repo `rrr333nnn333/BRENE` nur Userspace-CLI (kein
+  Panic in ramoops) — Flag trifft alle Prozesse außerhalb
+  KSU-Domain/Allow-Liste (`susfs_path.c` 520–524: u. a. system_server,
+  init, vold — Korr. 2026-12-05, vorher nur uid≥10000 vermutet); danach
+  manueller Reboot, Flag weg, alles stabil. **Nicht** ohne Anlass mit
+  `/data` als sus_path testen; kontrollierter Repro 2026-12-05 unter
+  User-OK, Auswertung `susfs-repro-2026-12-05.md`. BRENE-Repo `rrr333nnn333/BRENE` nur Userspace-CLI (kein
   Kernel-Code). Vorgänger: **Build485 = SCHED_DEBUG** (`5e03e93bd`, CI
   `45332213550`); **484 = del-CMDs** (`5b5953cea`, Helper `susfs_del`);
   482/483 Details devlog `susfs-priority-audit.md`.
