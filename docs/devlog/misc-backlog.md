@@ -70,6 +70,38 @@
   „renewing" statt „set" — rein kosmetisch, nächsten susfs-Commit
   mitpflegen (Bitmap-DEL selbst ist korrekt).
 
+- [ ] **SUSFS Loop inaktiv — `susfs_run_sus_path_loop` ohne Caller**
+  (Befund 2026-12-05, Build 509, Details `susfs-repro-2026-12-05.md`):
+  Statische Analyse ohne Kprobe (pinnt `# CONFIG_FTRACE is not set`).
+  Kernel-Baum: nur Definition (`fs/susfs/susfs_path.c`) + Deklaration
+  (`include/linux/susfs.h:211`), kein Aufruf. KSU-Pin `507203ee`: Name
+  nur in Kommentaren (`kernel/susfs/sus_path.c`), `setuid_hook.c:51`
+  ruft nur `ksu_handle_umount()` — Upstream-Forks rufen dagegen
+  `susfs_run_sus_path_loop(uid)` beim Zygote→App-Übergang. Zusätzlich
+  setzt `add_sus_path_loop` selbst nie `AS_FLAGS_SUS_PATH` (nur
+  `list_add`, `susfs_path.c:96–109`; `set_bit` nur in `add_sus_path`
+  und `run_sus_path_loop`) — Einträge werden auf diesem Build also
+  **weder initial noch neu geflaggt und verstecken nichts**.
+  **Verbraucher**: BRENE nutzt `brene_sus_path_loop` aktiv (17
+  Call-Stellen in `boot-completed.sh`/`post-fs-data.sh`; davon an
+  `config_hide_custom_recovery=1` und
+  `config_paths_hiding__non_standard_sdcard_android=1`;
+  `custom_sus_path_loop.txt` = 0 B). Funktionale Lücke im
+  Root-Verstecken, kein Sicherheitsproblem. **Optionen**:
+  (a) Caller nachrüsten — wegen Pin-Sync als Patch in `patches/` +
+  `prepare-tree.sh` (nicht als Commit im Fork, wie die anderen
+  KSU-Patches), Signatur-Anpassung Upstream `(uid)` vs. hier `(void)`,
+  und Guard-Performance: der Guard löst bei jeder Prüfung für jede
+  kritische Wurzel einen eigenen `kern_path` auf (~8 Lookups pro
+  Eintrag) — läuft der Loop an jedem Zygote→App-Übergang kostet das
+  unter dem Mutex spürbar; kritische Pfade beim Add oder lazy cachen,
+  im Run nur den billigen Mount-Wurzel-Test; Nit: `d->d_parent` im
+  Guard aktuell unkritisch (Dentry per `kern_path` referenziert),
+  strenger wäre `dget_parent` mit `dput`; (b) Doku + toten Code
+  belassen; (c) toten Code löschen. Vor (a) klären, ob überhaupt
+  jemand den Loop produktiv braucht (BRENE ja, Auswirkung obige
+  Configs).
+
 ## Device Cherry-Pick
 - **Quelle**: `DarkKiller28/android_device_xiaomi_sm6150-common@182eb86`
 - **Ziel**: `device/xiaomi/sm6150-common` — `configs/audio/audio_policy_configuration.xml` (remove 3× `BT A2DP` ports + 3× `route`) + `sm6150.mk` (`PRODUCT_COPY_FILES` `bluetooth_audio_policy_configuration.xml → /vendor/etc/bluetooth_audio_policy_configuration_7.0.xml`) + `xi:include` nach `r_submix`

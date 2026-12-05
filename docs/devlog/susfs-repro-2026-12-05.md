@@ -60,19 +60,47 @@ PRs):
   → Soft-Hang ohne Panic; der Reboot löscht den Laufzeit-Flag.
 - `susfs_add_sus_path_loop` speichert den Pfad nur als String
   (**Zeile 64**) und löst ihn erst in `susfs_run_sus_path_loop` auf —
-  der Guard muss an Add- **und** Run-Zeitpunkt greifen.
+  der Guard wurde an Add- **und** Run-Zeitpunkt implementiert (siehe
+  unten; der Run-Weg ist in diesem Build allerdings unerreichbar).
 
 ## Konsequenzen
 
 - Zweiter Hang-Test (`/data/data`) entfällt: Der Guard arbeitet über
   den ganzen Teilbaum, den ein Eintrag verdeckt.
-- Guard-Regel (Implementierung folgt): aufgelöste Pfade
+- Guard (`0c77803767f3`, Build 509): aufgelöste Pfade
   (`kern_path`, `LOOKUP_FOLLOW`), Mount-Wurzel-Check
   (`path.dentry == path.mnt->mnt_root`), Inode-Liste kritischer
   Teilbäume (`/data/system`, `/data/data`, `/data/app`, `/data/user`,
-  `/data/user_de`, `/data/misc`, `/data/dalvik-cache`), Prüfung am
-  Add- und am Run-Zeitpunkt, Ablehnung mit `-EINVAL` + Log-Zeile.
+  `/data/user_de`, `/data/misc`, `/data/dalvik-cache`), Ablehnung mit
+  `-EINVAL` + Log-Zeile — an allen drei Wegen (`add_sus_path`,
+  `add_sus_path_loop` existierende Ziele, `run_sus_path_loop` Skip).
 - Warum Kernel-Guard statt Modul-Check: BRENE wendet
   `custom_sus_path*.txt` beim Boot an — ein einziger `/data`-Eintrag
   dort ließe jeden Boot in den Zygote-Loop laufen; Recovery/ADB wären
   der einzige Rückweg.
+
+## Guard-Status nach Flash Build 509 (2026-12-05)
+
+- **Add-Weg verifiziert**: `/data`, `/data/`, `//data`, `/data/.`,
+  `/data/data`, `/data/system`, `/data/misc`, Symlink-Alias,
+  `add_sus_path_loop /data` → jeweils RC=234 (=-EINVAL) +
+  `SUSFS_LOGE rejected sus path (forbidden target)`; Gegenprobe
+  `/data/adb/evidence-repro` und `/data/adb` → RC=0; nicht-existenter
+  Pfad → RC=2 (CLI-eigen realpath). Kein Hang (system_server lebt,
+  Zygote-Loop 0, su antwortet).
+- **Run-Weg nicht verifiziert — in diesem Build unerreichbar**:
+  `susfs_run_sus_path_loop` hat weder im Kernel-Baum noch im
+  KSU-Pin `507203ee` einen Aufrufer (Definition/Deklaration bzw.
+  nur Kommentare; `setuid_hook.c:51` ruft ausschließlich
+  `ksu_handle_umount`). Der Run-Guard-Code ist eingebaut, wurde aber
+  **weder getestet noch wird er wirksam** — als Defense-in-Depth nur
+  gültig, wenn später jemand den Caller ergänzt (dann ggf. mit den
+  Hinweisen aus `misc-backlog.md`: Signatur, Performance, Patch-Weg).
+- **Loop-Inaktivität** (Backlog, `misc-backlog.md`): BRENE nutzt
+  `add_sus_path_loop` aktiv (17 Call-Stellen; u. a.
+  `config_hide_custom_recovery=1`,
+  `config_paths_hiding__non_standard_sdcard_android=1`), aber
+  `add_sus_path_loop` setzt selbst nie `AS_FLAGS_SUS_PATH` und der
+  Run-Loop feuert nicht — Einträge werden also weder initial noch neu
+  geflaggt und verstecken nichts. Funktionale Lücke im Root-Verstecken,
+  kein Sicherheitsproblem.
