@@ -313,3 +313,4 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 | `readme-usb-fixedbugs.md` | README-Archiv: USB-Status (Faults 1–4) + Fixed-Bugs-Tabelle (v1.3.2) |
 | `susfs-priority-audit.md` | Audit `susfs_priority.c` (Build 478): Race-Fix, Flag-Lock, Scope-Doku, offene Secondary-User-A/B |
 | `current-state.md` | Archiv-Snapshot „Current State (Stand 2026-11-24)" — 2026-12-03 aus AGENTS.md ausgelagert, nicht gepflegt |
+| `susfs-repro-2026-12-05.md` | SUSFS-Repro `add_sus_path /data`: Zeitachse, Zähler, Mechanismus aus Code (`susfs_path.c:520–524`), Crash-Note-Korrektur |
