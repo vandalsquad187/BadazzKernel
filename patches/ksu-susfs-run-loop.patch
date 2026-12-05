@@ -1,0 +1,26 @@
+--- a/KernelSU-Next/kernel/hook/setuid_hook.c
++++ b/KernelSU-Next/kernel/hook/setuid_hook.c
+@@ -13,6 +13,7 @@
+ #include <linux/uidgid.h>
+ 
+ #include "policy/allowlist.h"
++#include <linux/susfs.h>
+ #include "hook/setuid_hook.h"
+ #include "klog.h" // IWYU pragma: keep
+ #include "manager/manager_identity.h"
+@@ -50,6 +51,15 @@
+     // Handle kernel umount
+     ksu_handle_umount(old_uid, new_uid);
+ 
++#ifdef CONFIG_KSU_SUSFS_SUS_PATH
++    /* Nur Zygote→App-Übergänge wie ksu_handle_umount: sonst löst
++     * jeder su-/adbd-setresuid Mutex + Pfadaufloesung im Run-Loop aus.
++     * Signatur susfs_run_sus_path_loop(void) — uid braucht der Caller
++     * nicht, der Filter hier ersetzt den fehlenden uid-Parameter. */
++    if (is_appuid(new_uid))
++        susfs_run_sus_path_loop();
++#endif
++
+     return 0;
+ }
+ 

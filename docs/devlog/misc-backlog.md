@@ -70,6 +70,38 @@
   „renewing" statt „set" — rein kosmetisch, nächsten susfs-Commit
   mitpflegen (Bitmap-DEL selbst ist korrekt).
 
+- [x] **SUSFS Loop inaktiv — `susfs_run_sus_path_loop` ohne Caller**
+  (Befund 2026-12-05, Build 509, Details `susfs-repro-2026-12-05.md`;
+  **Option (a) umgesetzt**, vor Option-2-Frage Verbraucher auf dem
+  Gerät gesucht):
+  - **Verbraucher bestätigt** (`grep -rn -e add_sus_path_loop -e
+    sus_path_loop /data/adb/modules /data/adb/ksu`): BRENE
+    `utils.sh:159` `brene_sus_path_loop()` → `add_sus_path_loop`,
+    17 Call-Stellen; mit aktiven Configs real mind.
+    `/data/recovery` (`config_hide_custom_recovery=1`) und
+    `/data/local/tmp/*` (`config_paths_hiding__data_local_tmp=1`);
+    `custom_sus_path_loop.txt` = 0 B; Android-non-standard-Kandidaten
+    aktuell 0.
+  - **Caller**: `patches/ksu-susfs-run-loop.patch` auf
+    `setuid_hook.c` nach `ksu_handle_umount()`, guarded
+    `CONFIG_KSU_SUSFS_SUS_PATH`, **UID-Filter
+    `is_appuid(new_uid)`** (sonst löst jeder su-/adbd-setresuid den
+    Mutex; Signatur bleibt `(void)`, Filter ersetzt das uid-Argument).
+    In `prepare-tree.sh` (`KSU_PATCHES` + `GUARD_PATHS`), CI-Assertion
+    in `build-kernel.yml` (`susfs_run_sus_path_loop` +
+    `is_appuid(new_uid)`).
+  - **Guard-Performance**: kritische Ziele lazy als Inode-Kette
+    `(s_dev, i_ino)` bis mnt_root cachen — **kein `path_get`** (keine
+    dauerhafte Mount-Referenz auf `/data`, sonst EBUSY beim Shutdown),
+    Check = eine Inode-Prüfung, kein `kern_path` pro Ziel pro Spawn.
+  - **Initial-Flag**: `add_sus_path_loop` setzt bei existierendem,
+    erlaubtem Ziel sofort `AS_FLAGS_SUS_PATH` (nicht erst beim
+    nächsten Run).
+  - **Abnahme nach Flash**: App-Startzeit (`am start -W`, mehrere
+    Läufe vorher/nachher, mind. einem Loop-Eintrag) + dmesg-Blick;
+    Flash braucht User-OK.
+  - Entfallen: (b) nur Doku, (c) Code löschen.
+
 ## Device Cherry-Pick
 - **Quelle**: `DarkKiller28/android_device_xiaomi_sm6150-common@182eb86`
 - **Ziel**: `device/xiaomi/sm6150-common` — `configs/audio/audio_policy_configuration.xml` (remove 3× `BT A2DP` ports + 3× `route`) + `sm6150.mk` (`PRODUCT_COPY_FILES` `bluetooth_audio_policy_configuration.xml → /vendor/etc/bluetooth_audio_policy_configuration_7.0.xml`) + `xi:include` nach `r_submix`

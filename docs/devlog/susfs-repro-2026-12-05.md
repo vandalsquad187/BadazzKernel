@@ -60,19 +60,44 @@ PRs):
   → Soft-Hang ohne Panic; der Reboot löscht den Laufzeit-Flag.
 - `susfs_add_sus_path_loop` speichert den Pfad nur als String
   (**Zeile 64**) und löst ihn erst in `susfs_run_sus_path_loop` auf —
-  der Guard muss an Add- **und** Run-Zeitpunkt greifen.
+  der Guard wurde an Add- **und** Run-Zeitpunkt implementiert (siehe
+  unten; der Run-Weg ist in diesem Build allerdings unerreichbar).
 
 ## Konsequenzen
 
 - Zweiter Hang-Test (`/data/data`) entfällt: Der Guard arbeitet über
   den ganzen Teilbaum, den ein Eintrag verdeckt.
-- Guard-Regel (Implementierung folgt): aufgelöste Pfade
+- Guard (`0c77803767f3`, Build 509): aufgelöste Pfade
   (`kern_path`, `LOOKUP_FOLLOW`), Mount-Wurzel-Check
   (`path.dentry == path.mnt->mnt_root`), Inode-Liste kritischer
   Teilbäume (`/data/system`, `/data/data`, `/data/app`, `/data/user`,
-  `/data/user_de`, `/data/misc`, `/data/dalvik-cache`), Prüfung am
-  Add- und am Run-Zeitpunkt, Ablehnung mit `-EINVAL` + Log-Zeile.
+  `/data/user_de`, `/data/misc`, `/data/dalvik-cache`), Ablehnung mit
+  `-EINVAL` + Log-Zeile — an allen drei Wegen (`add_sus_path`,
+  `add_sus_path_loop` existierende Ziele, `run_sus_path_loop` Skip).
 - Warum Kernel-Guard statt Modul-Check: BRENE wendet
   `custom_sus_path*.txt` beim Boot an — ein einziger `/data`-Eintrag
   dort ließe jeden Boot in den Zygote-Loop laufen; Recovery/ADB wären
   der einzige Rückweg.
+
+## Guard-Status nach Flash Build 509 (2026-12-05)
+
+- **Add-Weg verifiziert**: `/data`, `/data/`, `//data`, `/data/.`,
+  `/data/data`, `/data/system`, `/data/misc`, Symlink-Alias,
+  `add_sus_path_loop /data` → jeweils RC=234 (=-EINVAL) +
+  `SUSFS_LOGE rejected sus path (forbidden target)`; Gegenprobe
+  `/data/adb/evidence-repro` und `/data/adb` → RC=0; nicht-existenter
+  Pfad → RC=2 (CLI-eigen realpath). Kein Hang (system_server lebt,
+  Zygote-Loop 0, su antwortet).
+- **Run-Weg in Build 509 unerreichbar** (dokumentiert, nicht
+  verifiziert): `susfs_run_sus_path_loop` hatte keinen Aufrufer.
+  **Nachgerüstet** (dieser Stand, noch nicht geflashed):
+  `patches/ksu-susfs-run-loop.patch` → `setuid_hook.c` nach
+  `ksu_handle_umount()`, `#ifdef CONFIG_KSU_SUSFS_SUS_PATH`,
+  Filter `is_appuid(new_uid)` (su/adbd setzen den Mutex nicht);
+  Guard cachen Inode-Kette `(s_dev, i_ino)` statt `path_get`;
+  `add_sus_path_loop` flaggt existierende Ziele initial.
+  **Verbraucher vorab geprüft**: BRENE `brene_sus_path_loop` aktiv
+  (mind. `/data/recovery`, `/data/local/tmp/*`).
+  **Abnahme nach Flash**: App-Startzeit `am start -W` (mehrere Läufe
+  vorher/nachher, ≥1 Loop-Eintrag) + dmesg; dann Run-Weg mit
+  LOGE/Gegenprobe verifizieren.
