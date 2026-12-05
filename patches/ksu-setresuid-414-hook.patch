@@ -1,0 +1,55 @@
+--- a/KernelSU-Next/kernel/hook/syscall_table_hook_arm64.c
++++ b/KernelSU-Next/kernel/hook/syscall_table_hook_arm64.c
+@@ -12,6 +12,7 @@
+ #include <linux/syscalls.h>
+ #include <asm/cacheflush.h>
+ #include "hook/syscall_hook.h"
++#include "hook/setuid_hook.h"
+ #include "feature/sucompat.h"
+ #include "runtime/ksud.h"
+ #include "supercall/supercall.h"
+@@ -41,6 +42,7 @@
+ #define __AARCH64_newfstat	80
+ #define __AARCH64_read		63
+ #define __AARCH64_prctl		167
++#define __AARCH64_setresuid	147
+ 
+ #ifndef KSU_INSTALL_MAGIC1
+ #define KSU_INSTALL_MAGIC1 0xDEADBEEF
+@@ -315,6 +317,16 @@
+ 	return sys_prctl(option, arg2, arg3, arg4, arg5);
+ }
+ 
++static uintptr_t aarch64_setresuid __read_mostly = NULL;
++static noinline long hook_aarch64_setresuid(uid_t ruid, uid_t euid, uid_t suid)
++{
++	uid_t old_uid = current_uid().val;
++	long ret = sys_setresuid(ruid, euid, suid);
++	if (ret == 0)
++		ksu_handle_setresuid(old_uid, current_uid().val);
++	return ret;
++}
++
+ #ifdef CONFIG_COMPAT
+ extern const void *compat_sys_call_table[];
+ 
+@@ -603,6 +615,9 @@
+ 	restore_syscall((void *)&aarch64_newfstat, __AARCH64_newfstat, (void *)hook_aarch64_newfstat_ret, (void *)sys_call_table);
+ 	restore_syscall((void *)&aarch64_read, __AARCH64_read, (void *)hook_aarch64_read, (void *)sys_call_table);
+ 	restore_syscall((void *)&aarch64_prctl, __AARCH64_prctl, (void *)hook_aarch64_prctl, (void *)sys_call_table);
++#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
++	restore_syscall((void *)&aarch64_setresuid, __AARCH64_setresuid, (void *)hook_aarch64_setresuid, (void *)sys_call_table);
++#endif
+ 
+ #if defined(CONFIG_COMPAT)
+ 	restore_syscall((void *)&armeabi_fstat64, __ARMEABI_fstat64, (void *)hook_armeabi_fstat64_ret, (void *)compat_sys_call_table);
+@@ -658,6 +673,9 @@
+ 
+ 	// 4.14 legacy: hook sys_prctl for Manager version detection
+ 	read_and_replace_syscall((void *)&aarch64_prctl, __AARCH64_prctl, (void *)hook_aarch64_prctl, (void *)sys_call_table, 6);
++#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
++	read_and_replace_syscall((void *)&aarch64_setresuid, __AARCH64_setresuid, (void *)hook_aarch64_setresuid, (void *)sys_call_table, 15);
++#endif
+ 
+ 	// will be unregged
+ 	read_and_replace_syscall((void *)&aarch64_newfstat, __AARCH64_newfstat, (void *)hook_aarch64_newfstat_ret, (void *)sys_call_table, 4);
