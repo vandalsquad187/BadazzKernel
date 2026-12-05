@@ -144,6 +144,10 @@ include/linux/*.orig
 fs/susfs/*.orig
 tools/k6a_gov_host_test/*.h.tmp
 tools/k6a_gov_host_test/extracted.h
+
+# Device evidence (read-only snapshots with device identifiers — never commit;
+# only cleaned summaries/counters may land in docs)
+device-evidence*/
 tools/k6a_gov_host_test/k6a_host_test
 
 # release/download artefacts (ferry copies, never tracked)
