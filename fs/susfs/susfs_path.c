@@ -14,6 +14,55 @@ static LIST_HEAD(susfs_sus_path_loop_list);
 static DEFINE_MUTEX(susfs_sus_path_loop_mutex);
 static unsigned int susfs_sus_path_loop_cnt;   /* unter susfs_sus_path_loop_mutex */
 
+/* Guard: sus_path-Eintraege duerfen Mount-Wurzeln und kritische
+ * Runtime-Teilbaeume nicht verdecken. Der Pfad wird aufgeloest
+ * (LOOKUP_FOLLOW), nicht als String verglichen — /data/, //data und
+ * /data/. landen auf demselben dentry. Mount-Wurzeln (dentry ==
+ * mnt_root) treffen /, /data, /system, /vendor, /proc, /dev egal wie
+ * sie geschrieben sind; zusaetzlich die Wurzeln der kritischen
+ * /data-Teilbaeume, also Eintraege, die ein solches Ziel als
+ * Vorfahre oder gleich verdecken. Ziele, die es noch nicht gibt,
+ * kann diese Stelle nicht pruefen — susfs_run_sus_path_loop prueft
+ * erneut. */
+static bool susfs_sus_path_forbidden(const struct path *path) {
+	static const char * const critical[] = {
+		"/data/system",
+		"/data/data",
+		"/data/app",
+		"/data/user",
+		"/data/user_de",
+		"/data/misc",
+		"/data/dalvik-cache",
+	};
+	struct path critical_path;
+	bool forbidden = false;
+	int i;
+
+	if (path->dentry == path->mnt->mnt_root)
+		return true;
+
+	for (i = 0; i < ARRAY_SIZE(critical); i++) {
+		struct dentry *d;
+
+		if (kern_path(critical[i], LOOKUP_FOLLOW, &critical_path))
+			continue;   /* existiert nicht auf diesem Geraet */
+		if (critical_path.mnt == path->mnt) {
+			for (d = critical_path.dentry; ; d = d->d_parent) {
+				if (d == path->dentry) {
+					forbidden = true;
+					break;
+				}
+				if (d == critical_path.mnt->mnt_root || d == d->d_parent)
+					break;
+			}
+		}
+		path_put(&critical_path);
+		if (forbidden)
+			break;
+	}
+	return forbidden;
+}
+
 void susfs_add_sus_path_loop(void __user **user_info) {
 	struct st_susfs_sus_path info = {0};
 	struct st_susfs_sus_path_list *new_entry = NULL, *e;
@@ -25,6 +74,21 @@ void susfs_add_sus_path_loop(void __user **user_info) {
 	}
 	info.target_pathname[sizeof(info.target_pathname) - 1] = '\0';   /* nie ungeterminiert in kern_path() */
 	if (*info.target_pathname == '\0') { info.err = -EINVAL; goto out; }
+	/* Guard: existierende Ziele direkt pruefen; nicht-existente
+	 * prueft susfs_run_sus_path_loop beim naechsten Lauf erneut */
+	{
+		struct path path;
+		if (!kern_path(info.target_pathname, LOOKUP_FOLLOW, &path)) {
+			bool forbidden = susfs_sus_path_forbidden(&path);
+			path_put(&path);
+			if (forbidden) {
+				SUSFS_LOGE("rejected sus path loop entry (forbidden target): %s\n",
+					   info.target_pathname);
+				info.err = -EINVAL;
+				goto out;
+			}
+		}
+	}
 	new_entry = kzalloc(sizeof(*new_entry), GFP_KERNEL);
 	if (!new_entry) { info.err = -ENOMEM; goto out; }
 	memcpy(&new_entry->info, &info, sizeof(info));
@@ -62,7 +126,15 @@ void susfs_run_sus_path_loop(void) {
 	mutex_lock(&susfs_sus_path_loop_mutex);
 	list_for_each_entry(entry, &susfs_sus_path_loop_list, list) {
 		if (kern_path(entry->target_pathname, LOOKUP_FOLLOW, &path) == 0) {
-			struct inode *inode = d_backing_inode(path.dentry);
+			struct inode *inode;
+			/* Guard: Eintrag mit Warnung ueberspringen, kein Flag setzen */
+			if (susfs_sus_path_forbidden(&path)) {
+				SUSFS_LOGE("skipped forbidden sus path loop entry: %s\n",
+					   entry->target_pathname);
+				path_put(&path);
+				continue;
+			}
+			inode = d_backing_inode(path.dentry);
 			if (inode && inode->i_mapping)
 				set_bit(AS_FLAGS_SUS_PATH, &inode->i_mapping->flags);
 			path_put(&path);
@@ -83,6 +155,11 @@ void susfs_add_sus_path(void __user **user_info) {
 	info.target_pathname[sizeof(info.target_pathname) - 1] = '\0';   /* nie ungeterminiert in kern_path() */
 	info.err = kern_path(info.target_pathname, LOOKUP_FOLLOW, &path);
 	if (info.err) goto out;
+	if (susfs_sus_path_forbidden(&path)) {
+		SUSFS_LOGE("rejected sus path (forbidden target): %s\n", info.target_pathname);
+		info.err = -EINVAL;
+		goto out_path;
+	}
 	inode = d_backing_inode(path.dentry);
 	if (!inode || !inode->i_mapping) {
 		info.err = -ENOENT;
