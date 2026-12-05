@@ -22,6 +22,7 @@ KSU_PATCHES=(
   patches/ksu-prctl-gate.patch
   patches/fix-sucompat-sh-redirect.patch
   patches/ksu-susfs-run-loop.patch
+  patches/ksu-setresuid-414-hook.patch
 )
 
 SKIP_SUBMODULE=0
@@ -61,6 +62,7 @@ GUARD_PATHS=(
   patches/ksu-prctl-gate.patch
   patches/fix-sucompat-sh-redirect.patch
   patches/ksu-susfs-run-loop.patch
+  patches/ksu-setresuid-414-hook.patch
   anykernel/anykernel.sh
   scripts/prepare-tree.sh
 )
