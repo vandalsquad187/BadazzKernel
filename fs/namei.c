@@ -1729,8 +1729,11 @@ static int lookup_fast(struct nameidata *nd,
 				return -ENOENT;
 			path->mnt = mnt;
 			path->dentry = dentry;
-			if (likely(__follow_mount_rcu(nd, path, inode, seqp)))
+			if (likely(__follow_mount_rcu(nd, path, inode, seqp))) {
+				if (unlikely(susfs_is_inode_sus_path(*inode)))
+					return -ENOENT;
 				return 1;
+			}
 		}
 		if (unlazy_child(nd, dentry, seq))
 			return -ECHILD;
@@ -1757,13 +1760,11 @@ static int lookup_fast(struct nameidata *nd,
 	path->mnt = mnt;
 	path->dentry = dentry;
 	err = follow_managed(path, nd);
-	if (likely(err > 0)) {
-		*inode = d_backing_inode(path->dentry);
-		if (unlikely(susfs_is_inode_sus_path(*inode))) {
-			/* dentry ref + (nur bei Mount-Uebergang) mnt ref freigeben */
-			path_put_conditional(path, nd);
-			return -ENOENT;
-		}
+	*inode = d_backing_inode(path->dentry);
+	if (unlikely(susfs_is_inode_sus_path(*inode))) {
+		/* dentry ref + (nur bei Mount-Uebergang) mnt ref freigeben */
+		path_put_conditional(path, nd);
+		return -ENOENT;
 	}
 	return err;
 }
@@ -3399,6 +3400,10 @@ no_open:
 		goto out_dput;
 	}
 out_no_open:
+	if (dentry->d_inode && unlikely(susfs_is_inode_sus_path(dentry->d_inode))) {
+		dput(dentry);
+		return -ENOENT;
+	}
 	path->dentry = dentry;
 	path->mnt = nd->path.mnt;
 	return 1;
@@ -3540,6 +3545,11 @@ static int do_last(struct nameidata *nd,
 	seq = 0;	/* out of RCU mode, so the value doesn't matter */
 	inode = d_backing_inode(path.dentry);
 finish_lookup:
+	if (unlikely(susfs_is_inode_sus_path(inode))) {
+		if (!(nd->flags & LOOKUP_RCU))
+			path_put_conditional(&path, nd);
+		return -ENOENT;
+	}
 	error = step_into(nd, &path, 0, inode, seq);
 	if (unlikely(error))
 		return error;
