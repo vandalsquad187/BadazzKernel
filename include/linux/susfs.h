@@ -49,6 +49,7 @@ struct st_susfs_sus_path_list {
 	struct list_head                        list;
 	struct st_susfs_sus_path                info;
 	char                                    target_pathname[SUSFS_MAX_LEN_PATHNAME];
+	bool                                    last_skip_logged;
 };
 
 struct st_susfs_sus_path_uid_filter {

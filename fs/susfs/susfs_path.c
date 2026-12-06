@@ -212,10 +212,18 @@ void susfs_run_sus_path_loop(void) {
 			struct inode *inode;
 			/* Guard: Eintrag mit Warnung ueberspringen, kein Flag setzen */
 			if (susfs_sus_path_forbidden(&path)) {
-				SUSFS_LOGE("skipped forbidden sus path loop entry: %s\n",
-					   entry->target_pathname);
+				if (!entry->last_skip_logged) {
+					SUSFS_LOGE("skipped forbidden sus path loop entry: %s\n",
+						   entry->target_pathname);
+					entry->last_skip_logged = true;
+				}
 				path_put(&path);
 				continue;
+			}
+			if (entry->last_skip_logged) {
+				SUSFS_LOGI("loop entry allowed again: %s\n",
+					   entry->target_pathname);
+				entry->last_skip_logged = false;
 			}
 			inode = d_backing_inode(path.dentry);
 			if (inode && inode->i_mapping &&
