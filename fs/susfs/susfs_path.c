@@ -218,8 +218,9 @@ void susfs_run_sus_path_loop(void) {
 				continue;
 			}
 			inode = d_backing_inode(path.dentry);
-			if (inode && inode->i_mapping)
-				set_bit(AS_FLAGS_SUS_PATH, &inode->i_mapping->flags);
+			if (inode && inode->i_mapping &&
+			    !test_and_set_bit(AS_FLAGS_SUS_PATH, &inode->i_mapping->flags))
+				SUSFS_LOGI("run-loop flagged: %s\n", entry->target_pathname);
 			path_put(&path);
 		}
 	}

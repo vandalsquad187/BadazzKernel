@@ -221,6 +221,20 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   Kontext irreführend), 484 korrekt (`0x55556`); Code final korrekt.
   **Sync-Warnung**: nächster SUSFS-Port → CMD-Nummern gegen Upstream
   prüfen (Merge-Reibung wie beim Priority-Scope).
+- **SUSFS-Namei-Hooks: Local-Divergenz gegenüber Upstream** — in-tree
+  `fs/namei.c` hängen vier Checks, die Upstream 6.18 (Patch
+  `50_add_susfs_in_gki-…`) anders verteilt: (1) `lookup_fast` non-RCU testet
+  `susfs_is_inode_sus_path` nach `follow_managed` **unabhängig vom Return-Wert**
+  (Upstream: unter `ND_STATE_LOOKUP_LAST|OPEN_LAST` am dentry vor der
+  Revalidate), (2) RCU-Zweig prüft vor `return 1`, (3) `lookup_open`
+  `out_no_open` gibt `-ENOENT` bei flagged positivem dentry (Upstream: fake
+  `qstr` + `found_sus_path`-Flow), (4) `do_last:finish_lookup` prüft vor
+  `step_into` (Upstream hat dort keinen eigenen Hunk). Grund: 4.14-`do_last`
+  springt ohne Check auf `finish_lookup`; ohne (3)/(4) liefert `stat()` ENOENT
+  und `open()` der flagged Datei selbst noch OK (Build-514-Befund,
+  Matrix in `docs/devlog/misc-backlog.md`). **Sync-Warnung**: nächster
+  SUSFS-Port → diese vier Stellen gegen Upstream-Patch diffen
+  (Merge-Reibung wie CMD-Tausch/Priority-Scope).
 
 ## Common Issues
 1. **Fresh clone build fails**: need `CONFIG_KSU_SUSFS=y` + sub-options, submodule init

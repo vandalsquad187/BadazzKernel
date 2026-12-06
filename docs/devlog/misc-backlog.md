@@ -16,7 +16,25 @@
   CLI-Hilfe „umounted“ ist dort nicht belegt — Erwartung widerlegt.
   **Fix**: uid-Guard in `fs/susfs/susfs_path.c` wiederhergestellt;
   `susfs_is_current_ksu_domain()` (Lokal-Zusatz) bleibt. Kein Umount-Check
-  eingebaut (upstream-identisch). Probe-Test unter `/data/adb/` nach CI-Flash.
+  eingebaut (upstream-identisch).
+  **Open-Lücke (#514, `42a36cb2`)**: `stat()`/`walk_component` lieferten
+  ENOENT, `open()` der flagged Datei selbst noch OK — `do_last:finish_lookup`,
+  `lookup_open:out_no_open` und RCU-`lookup_fast` hatten keinen Check;
+  in `fs/namei.c` geschlossen (4 Stellen). Upstream 6.18 prüft u. a. in
+  `lookup_open`/`lookup_fast`/`link_path_walk` analog.
+  **Probe-Test 2026-12-06 (build514, permissive, `/data/adb/p2.txt`, 666)**:
+  | Case | open | stat |
+  |---|---|---|
+  | no flag, uid 10361 untrusted_app | OK | OK |
+  | no flag, uid 1000 system_server | OK | OK |
+  | **flagged**, uid 10361 untrusted_app | **ENOENT** | **ENOENT** |
+  | **flagged**, uid 1000 system_server | OK | OK |
+  | **flagged**, uid 2000 shell | OK | — |
+  | **flagged**, KSU-Domain (root/su) | OK | — |
+  | flagged via `add_sus_path_loop`, App/SS/KSU | ENOENT/OK/OK | — |
+  Guard bestätigt: `uid<10000` → sichtbar; KSU-Domain → sichtbar;
+  App-Domain uid≥10000 → ENOENT. Danach Flag/Probe entfernt,
+  `/data/adb` wieder 0700, `setenforce 1`.
 
 - [ ] **Shared-Helper-Refactor SUSFS (optional, nach Upstream-Stillstand)**:
   `susfs_switch_to_ksu_domain` / `susfs_restore_creds` / strsep-Parser je
