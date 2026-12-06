@@ -668,7 +668,10 @@ bool susfs_is_inode_sus_path(struct inode *inode)
 {
 	struct fuse_inode *fi;
 	struct address_space *mapping = inode ? inode->i_mapping : NULL;
+	uid_t uid = current_uid().val % 100000;
 
+	if (uid < 10000)
+		return false;
 	if (!mapping) return false;
 	if (inode->i_sb->s_magic == FUSE_SUPER_MAGIC) {
 		fi = get_fuse_inode(inode);
@@ -681,7 +684,7 @@ bool susfs_is_inode_sus_path(struct inode *inode)
 	 * Erst nach dem billigen Flag-Test pruefen, das hier ist der Hot Path der Pfadaufloesung. */
 	if (susfs_is_current_ksu_domain())
 		return false;
-	return !susfs_is_uid_allowed_for_sus_path(current_uid().val);
+	return !susfs_is_uid_allowed_for_sus_path(uid);
 }
 
 int susfs_get_data_path(struct path *path) {

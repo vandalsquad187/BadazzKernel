@@ -270,6 +270,14 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 
 ## Fallen (Pflichtkenntnisse)
 
+0. **Niemals `/data/data/com.termux` (oder `/data/data`, `/data`) als
+   `sus_path`/`sus_path_loop`-Ziel** — versteckt Termux sein eigenes `files/`
+   (FileUtils-Error, `usr/bin/su` mitten im Skript „not found“); Eintrag ist
+   nur runtime (Reboot löscht), CLI hat kein `del` (Kernel: `CMD_SUSFS_DEL_SUS_PATH
+   0x55555` via supercall-Reboot, Helper-Tool `usr/tmp/opencode/susfs_del_path`).
+   Abnahme-Trigger immer eine **wegwerfbare Probe-Datei** unter `/data/adb/`
+   (nie `/data/local/tmp` — BRENE hidet das auto), niemals Termux-Pfade.
+   Ursache war Agent-Test `add_sus_path_loop /data/data/com.termux` (2026-12-06).
 1. **`pidof` sieht die Prozesse hier nicht** — `k6a-controller` (comm=`sh`),
    `vendor.thermal-engine`, `mi_thermald` landen nicht in `pidof`-Treffern. Kein `pidof`
    in Checks: `/proc/[0-9]*/cmdline`-Scan mit `case`-Builtin (0 Forks), **Muster nur in
