@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0
+
 #include "susfs.h"
 
 #ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT

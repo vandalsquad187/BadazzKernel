@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0
+
 #include "susfs.h"
 
 DEFINE_STATIC_KEY_FALSE(susfs_is_avc_log_spoofing_enabled);
