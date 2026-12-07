@@ -22,6 +22,7 @@ static struct susfs_priority_uid_filter_bitmap __rcu *priority_uid_filter_bitmap
 static DEFINE_MUTEX(susfs_mutex_lock_priority_uid_filter);
 static char *susfs_priority_app_strings = NULL;
 static atomic_t susfs_priority_app_strings_running = ATOMIC_INIT(0);
+static bool is_uid_filter_set_before = false;
 
 static struct cred *susfs_switch_to_ksu_domain(void) {
 	struct cred *orig_cred = NULL;
@@ -160,7 +161,6 @@ void susfs_set_priority_uid_filter(void __user **user_info) {
 	struct cred *orig_cred = NULL;
 	size_t app_str_len = 0;
 	int err = 0;
-	static bool is_uid_filter_set_before = false;
 
 	info = kvmalloc(sizeof(*info), GFP_KERNEL | __GFP_ZERO);
 	if (!info) {
@@ -259,6 +259,7 @@ void susfs_del_priority_uid_filter(void __user **user_info) {
 	rcu_assign_pointer(priority_uid_filter_bitmap, NULL);
 	kvfree(susfs_priority_app_strings);
 	susfs_priority_app_strings = NULL;
+	is_uid_filter_set_before = false;
 	mutex_unlock(&susfs_mutex_lock_priority_uid_filter);
 
 	if (old_bitmap)

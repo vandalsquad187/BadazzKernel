@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0
+
 #ifndef _FS_SUSFS_SUSFS_H
 #define _FS_SUSFS_SUSFS_H
 

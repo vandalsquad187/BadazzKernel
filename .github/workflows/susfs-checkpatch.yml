@@ -1,0 +1,34 @@
+name: susfs checkpatch (informativ)
+
+on:
+  push:
+    branches: [main]
+    paths: ['fs/susfs/**']
+  pull_request:
+    paths: ['fs/susfs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checkpatch:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: checkpatch (informativ, fs/susfs/**)
+        run: |
+          BASE="origin/${{ github.event.before || 'main' }}"
+          git rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1 || BASE="origin/main"
+          FILES=$(git diff --name-only "$BASE" HEAD -- 'fs/susfs/' | grep '\.c$\|\.h$' || true)
+          if [ -z "$FILES" ]; then
+            echo "keine fs/susfs-Aenderungen" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for f in $FILES; do
+            scripts/checkpatch.pl --no-signoff --no-tree --file "$f" \
+              | tee -a "$GITHUB_STEP_SUMMARY" | grep -E "^total:" || true
+          done

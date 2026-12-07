@@ -113,6 +113,8 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 - **Commits**: title + evidence body, **no `Co-Authored-By`**. The Write tool is broken on this box
   (emits NULs) → always commit with a heredoc:
   `git commit -q -F - <<'EOF' … EOF`
+  Commit-Referenzen im Message-Body **12+ Hex-Zeichen** (kompatibel zu
+  `git log --oneline`); historische Messages nicht nachträglich ändern.
 - **CI**: push to `main` → Dual-Build-Artefakte (~13–17 min); Release nur per `workflow_dispatch` mit Input
   `draft` (**Default `true`**): erst `target_commitish` des Drafts gegen die Build-SHA prüfen, dann den Draft
   löschen — so entsteht kein öffentlicher Tag. `draft: false` ist eine bewusste Produktentscheidung (neues
@@ -235,6 +237,17 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   Matrix in `docs/devlog/misc-backlog.md`). **Sync-Warnung**: nächster
   SUSFS-Port → diese vier Stellen gegen Upstream-Patch diffen
   (Merge-Reibung wie CMD-Tausch/Priority-Scope).
+- **SUSFS Crit-Chain: Inode-Menge statt gehaltener `struct path`** —
+  `susfs_crit_chain_add_path` löst die kritische Kette einmal lazy nach
+  `(s_dev, i_ino)` auf und `path_put` sofort; `susfs_sus_path_forbidden`
+  vergleicht nur noch die Anfrage-Inode gegen diese Menge. Bewusst **kein**
+  dauerhaftes `path_get`: eine Mount-Ref auf `/data` würde späteres
+  Ablenken mit `EBUSY` brechen. `path_is_under()` ist deshalb nur
+  Merge-Komfort-Option und setzt ein Redesign der Referenzhaltung voraus.
+  **Randnotiz (Preis des Designs):** die Menge ist weak gegenüber
+  Umount/Remount (Inode-Recycle → theoretisch False-Positive); bei den
+  kritischen Pfaden (`/data/data` etc., immer gemountet, nie unlinked)
+  praktisch unerreichbar.
 
 ## Common Issues
 1. **Fresh clone build fails**: need `CONFIG_KSU_SUSFS=y` + sub-options, submodule init
