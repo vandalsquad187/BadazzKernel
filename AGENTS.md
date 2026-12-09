@@ -351,3 +351,4 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
 | `susfs-priority-audit.md` | Audit `susfs_priority.c` (Build 478): Race-Fix, Flag-Lock, Scope-Doku, offene Secondary-User-A/B |
 | `current-state.md` | Archiv-Snapshot „Current State (Stand 2026-11-24)" — 2026-12-03 aus AGENTS.md ausgelagert, nicht gepflegt |
 | `susfs-repro-2026-12-05.md` | SUSFS-Repro `add_sus_path /data`: Zeitachse, Zähler, Mechanismus aus Code (`susfs_path.c:520–524`), Crash-Note-Korrektur, Guard-Status Build 509 (Add verifiziert, Run via Patch nachgerüstet, Verbraucher-BRENE, Abnahme App-Startzeit) |
+| `rcu-stress-2026-12-09.md` | RCU-Parallel-Open-Stress auf Build 518 `a62225e4`: 8 Worker × 10 min, rename, drop_caches, 287 Toggle-Zyklen — 0 dmesg-Anomalien, Slab stabil, Guard/`namei`-Hunks bestanden |

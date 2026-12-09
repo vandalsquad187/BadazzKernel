@@ -42,11 +42,12 @@
   Duplikation). Erst machen, wenn kein SUSFS-Port mehr ansteht — Refactor
   erzeugt bei jedem Upstream-Sync Merge-Reibung.
 
-- [ ] **Nit `is_uid_filter_set_before` bei DEL nicht zurückgesetzt**
+- [x] **Nit `is_uid_filter_set_before` bei DEL nicht zurückgesetzt**
   (`fs/susfs/susfs_path.c:290/337/355/356`,
   `fs/susfs/susfs_priority.c:163/210/228/229`): nächster SET loggt
-  „renewing" statt „set" — rein kosmetisch, nächsten susfs-Commit
-  mitpflegen (Bitmap-DEL selbst ist korrekt).
+  „renewing" statt „set" — rein kosmetisch.
+  **Erledigt 2026-12-09 (Build 518, Commit A `724333902986`)**:
+  File-Scope-Hoist + DEL-Reset unter `susfs_mutex_lock_priority_uid_filter`.
 
 - [x] **SUSFS Loop inaktiv — `susfs_run_sus_path_loop` ohne Caller**
   (Befund 2026-12-05, Build 509, Details `susfs-repro-2026-12-05.md`;
