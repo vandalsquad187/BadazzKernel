@@ -9,7 +9,9 @@ Messdaten vernichtet). Read-only Logger `tools/gov-logger.sh` →
 
 - Gerät abgekühlt (Lüfter, ~2 min), Akku **abgesteckt**, Helligkeit fest
 - Start 10:12:37 lokal / 09:12:34Z, Ende 10:38:30 / 09:38:30Z (25 min, 150 ticks)
-- Baseline: Akku 31,3 °C, 78 %; Gov 43 °C, thr=0, Gold 45–47 °C
+- Baseline: Akku **31,3 °C im ersten Tick** (Restwärme, fällt danach
+  linear auf Min 22,7 °C — Range im Log 22–38 °C), 78 %; Gov 43 °C,
+  thr=0, Gold 45–47 °C
 - Ablauf: **CoD-Update zuerst**, dann **2 schnelle Runden**; Nutzer-Report
   FPS ~60 → ~40 gegen Ende, „Ruckler zum Schluss"
 - CSV + Footer: `/data/adb/gov-logger.{csv,footer.txt}` (Kopie in
@@ -34,7 +36,7 @@ Messdaten vernichtet). Read-only Logger `tools/gov-logger.sh` →
 | 10:37:49 | →cd_l3 | 78 | 8 | 37 | 1,56 GHz |
 
 **Dwell:** gaming 1020 s · cd_l2 400 s · cd_l3 80 s  
-**Wechsel:** 11 (8× g↔l2, 3× l2↔l3) · thr 0→8 · spike_drops=0  
+**Wechsel:** 12 (9× g↔l2, 3× l2↔l3) · thr 0→8 · spike_drops=0  
 **Ranges:** CPU 28–80 °C · Akku 22–38 °C · uA −0,14…−1,75 A · 78→64 %
 
 ## Einordnung der drei Hypothesen
@@ -65,8 +67,9 @@ Messdaten vernichtet). Read-only Logger `tools/gov-logger.sh` →
 - [ ] Optional Sysfs-A/B: `hysteresis` breiter / `cd_ladder=0` /
       fixed Cap — kein Flash
 - [ ] 24–48 h Normalbetrieb auf #518 (SUSFS-Attribution) läuft
-- [ ] Danach Schritt 1 PR `k6a_gov_core.h` (Host-Test 167/0,
-      objdump-`--no-show-raw-insn`-Diff, kein Logik-Diff)
+- [x] Schritt 1 `k6a_gov_core.h` (Build 522): Host-Test 167/0 +
+      CI-Build success (aosp+miui); Quelltext-Verschiebe-Beweis via
+      Zeilenvergleich, kein objdump-Beleg
 
 ## Logger-Betrieb (Referenz)
 
@@ -89,7 +92,7 @@ Autofahren/Fliegen — nur Runden mit langsameren Szenenwechseln.
 | Szenen | Update + Auto/Flug | Runden ohne schnelle Wechsel |
 | Dwell g/l2/l3 (s) | 1020/400/80 | 750/590/160 |
 | Wechsel / thr-Δ | 12 / +8 | 12 / +9 |
-| l2↔l3-Flaps | 2 | **6** |
+| l2↔l3-Flaps | 3 | **6** |
 | t max / bt max | 80/38 °C | 80/39 °C |
 | spike_drops | 0 | 0 |
 | erster thr+ | +15 min | **+9 min** |
@@ -131,7 +134,7 @@ durch Ruhezeit kühler (Akku 26 °C, thr=0, Gov 42 °C). Logger
 | t max / bt max | 80/38 | 80/39 | 78/**36** |
 | erster thr+ | +15 min | +9 min | +18 min |
 | erster l3 | ja | ja | **nie** |
-| Osc g↔l2 / l2↔l3 | 9/2 | 5/6 | **10/0** |
+| Osc g↔l2 / l2↔l3 | 9/3 | 6/6 | **11/0** |
 | spike_drops | 0 | 0 | 0 |
 
 Verlauf Run 3: Kaltphase bis ~07:09 (CPU 29–66 °C, thr=0, Akku 21–31 °C);
@@ -144,15 +147,25 @@ Szenenwechsel (07:11:06 busy=10 %, 07:16:34 =36 %).
 - Run 2 vorgekühlt, nur Runden, **mehr** Flaps, wärmer → **glatt**.
 - **Ruckler korreliert mit Szenenlast (Auto/Flug/Wechsel), nicht mit
   thr-Level, l3 oder Lüfter.**
-- Hypothese 3 (Oszillation=sichtbarer Ruckler): **verworfen** —
-  Flaps sind Nebenprodukt der Last; sichtbar wird der Drop erst, wenn
-  die Szene selbst FPS einstürzt (Loading/Wechsel).
+- Hypothese 3 (Oszillation=sichtbarer Ruckler): **nicht belegt** (3
+  Läufe, wechselnde Szenen, kein Frame-Zähler — nicht „verworfen").
+  Flaps korrelieren mit Last; sichtbar wird der Drop erst, wenn die
+  Szene selbst FPS einstürzt (Loading/Wechsel).
 - Hypothese 2 (fester Cap): nur noch bei gleichen schweren Szenen
   prüfbar; Cap fixiert nicht das Loading-FPS.
 - Hypothese 1 (Akku): träges Signal (26→36 °C linear), nie Auslöser.
 
-**Offen:** Frame-Zähler pro Szene (SurfaceFlinger liefert nur
-Refresh-Period) oder Nutzer-Notizen. Governor-A/B nur bei gleichen
+**GPU (aus CSV, gpu_kHz/gpu_busy_pct):** In Throttle-States busy
+36–99 % (mean ~70 %), kein GPU-Cap-Engpass sichtbar; die Dips liegen
+in **gaming** (busy 0–16 % = Szene wechselt/rending pausiert) bzw.
+07:11:06 busy=10 % direkt am g↔l2-Übergang — GPU folgt der Szene,
+nicht dem Governor. GAMING-Profile gpu_caps (0,35–0,80 GHz belegt)
+decken die Last; kein Hinweis auf GPU-seitigen Ruckler.
+
+**Offen:** Frame-Zähler pro Szene — `dumpsys SurfaceFlinger --list`
+(Layername holen) dann `--latency "<Layer>"`; alternativ
+`--timestats -enable` / `-dump` (Android 11+). Ohne Layername liefert
+`--latency` nur die Refresh-Period. Governor-A/B nur bei gleichen
 Auto/Flug-Szenen.
 
 CSV: `/data/adb/gov-run3-*.csv` + footer; Kopie
