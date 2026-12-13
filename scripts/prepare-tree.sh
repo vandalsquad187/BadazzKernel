@@ -190,3 +190,4 @@ else
 fi
 
 echo "prepare-tree: OK"
+# dummy-pr-ksu-bump-abnahme: paths-Trigger-Test, kein funktionaler Effekt
