@@ -1,7 +1,12 @@
-# Weekly KernelSU-Next pin staleness check — notify only, never push.
-# Compares the pinned submodule SHA against upstream KernelSU-Next/KernelSU-Next
-# (default branch dev). Fails the run when behind so Actions shows a red signal.
-# No force-push, no auto-bump, no auto-merge (rejects the daily hard-reset pattern).
+# Weekly KernelSU-Next pin staleness + merge-tree conflict check.
+# Notify via a single tracked issue (label ksu-upstream); never push,
+# never force, never auto-bump, never auto-merge.
+#
+# Exit-Rules (git merge-tree --write-tree --name-only):
+#   rc=0  clean merge with upstream/dev
+#   rc=1  conflicts — list files (Tree-OID line, then names, blank line)
+#   else  tool error (e.g. 128) — ONLY case that fails the run
+# Behind/ahead alone do NOT fail the workflow (issue is the signal).
 name: KSU pin check
 
 on:
@@ -11,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   check-pin:
@@ -22,21 +28,42 @@ jobs:
           submodules: true
           fetch-depth: 0
 
-      - name: Compare pin vs upstream dev
+      - name: Compare pin vs upstream dev + merge-tree
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           PIN=$(git -C KernelSU-Next rev-parse HEAD)
           PIN_SHORT=$(git -C KernelSU-Next rev-parse --short=9 HEAD)
-          echo "pin=$PIN" >> "$GITHUB_STEP_SUMMARY"
 
           git -C KernelSU-Next remote remove upstream 2>/dev/null || true
           git -C KernelSU-Next remote add upstream https://github.com/KernelSU-Next/KernelSU-Next.git
+          # Volle Historie beider Seiten — sonst stimmt rev-list --count nicht.
           git -C KernelSU-Next fetch --quiet upstream dev
           UP=$(git -C KernelSU-Next rev-parse FETCH_HEAD)
-          UP_SHORT=$(git -C KernelSU-Next rev-parse --short=9 FETCH_HEAD)
+          UP_SHORT=$(git -C KernelSU-Next rev-parse --short=9 "$UP")
 
           BEHIND=$(git -C KernelSU-Next rev-list --count "$PIN..$UP")
           AHEAD=$(git -C KernelSU-Next rev-list --count "$UP..$PIN")
+
+          # merge-tree: rc 0 sauber, 1 Konflikt, sonst Werkzeugfehler.
+          # set -e darf nicht abbrechen — deshalb rc=0; out=$(...) || rc=$?
+          rc=0
+          mt_out=$(git -C KernelSU-Next merge-tree --write-tree --name-only "$PIN" "$UP") || rc=$?
+          CONFLICTS=""
+          if [ "$rc" -eq 0 ]; then
+            MT_STATUS="clean"
+          elif [ "$rc" -eq 1 ]; then
+            MT_STATUS="conflicts"
+            # Erste Zeile = Tree-OID, danach Namen bis Leerzeile.
+            CONFLICTS=$(printf '%s\n' "$mt_out" | sed '1d' | sed '/^$/,$d')
+          else
+            echo "::error::merge-tree Werkzeugfehler rc=$rc (erwartet 0 oder 1)"
+            printf '%s\n' "$mt_out"
+            exit 1
+          fi
 
           {
             echo "### KernelSU-Next pin"
@@ -47,22 +74,123 @@ jobs:
             echo "| upstream/dev | \`$UP_SHORT\` |"
             echo "| behind upstream | **$BEHIND** |"
             echo "| ahead of upstream | $AHEAD |"
+            echo "| merge-tree | \`$MT_STATUS\` |"
+            if [ -n "$CONFLICTS" ]; then
+              echo ""
+              echo "Konfliktdateien (pin <- upstream/dev):"
+              echo '```'
+              printf '%s\n' "$CONFLICTS"
+              echo '```'
+            fi
             echo ""
             echo "Bump (manual, never force):"
             echo '```'
-            echo "cd KernelSU-Next && git fetch upstream && git merge --ff-only FETCH_HEAD"
+            echo "cd KernelSU-Next && git fetch upstream && git merge FETCH_HEAD"
             echo "cd .. && git add KernelSU-Next"
             echo "git commit -m 'chore: bump KernelSU-Next pin'"
             echo '```'
             echo "Gate after bump: CI \`Apply KSU hardening patch\` dry-run must pass."
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "pin=$PIN_SHORT upstream=$UP_SHORT behind=$BEHIND ahead=$AHEAD"
-
-          # AHEAD-only (local fork commits not yet upstream) is expected — not stale.
-          # Stale = upstream moved past the pin.
-          if [ "$BEHIND" -gt 0 ]; then
-            echo "::error::KernelSU-Next pin is $BEHIND commit(s) behind upstream/dev ($PIN_SHORT -> $UP_SHORT). Manual bump + patch dry-run required."
-            exit 1
+          echo "pin=$PIN_SHORT upstream=$UP_SHORT behind=$BEHIND ahead=$AHEAD merge-tree=$MT_STATUS"
+          if [ -n "$CONFLICTS" ]; then
+            echo "conflicts:"
+            printf '%s\n' "$CONFLICTS"
           fi
-          echo "::notice::KernelSU-Next pin is current with upstream/dev"
+
+          # Issue-Logik: ein offenes ksu-upstream-Issue; Body enthaelt den
+          # State; nur bei geaenderter Lage kommentieren; kein neues pro Lauf.
+          export PIN_SHORT UP_SHORT BEHIND AHEAD MT_STATUS CONFLICTS
+          python3 << 'PY'
+          import json, os, re, urllib.request
+
+          tok = os.environ["GH_TOKEN"]
+          repo = os.environ["REPO"]
+          pin_s = os.environ["PIN_SHORT"]
+          up_s = os.environ["UP_SHORT"]
+          behind = os.environ["BEHIND"]
+          ahead = os.environ["AHEAD"]
+          mt = os.environ["MT_STATUS"]
+          conflicts = os.environ.get("CONFLICTS") or ""
+          clean = behind == "0" and mt == "clean"
+          state = f"behind={behind} ahead={ahead} merge-tree={mt}\n{conflicts}".rstrip("\n")
+
+          def api(method, path, payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(
+                  f"https://api.github.com{path}",
+                  data=data,
+                  method=method,
+                  headers={
+                      "Authorization": f"Bearer {tok}",
+                      "Accept": "application/vnd.github+json",
+                  },
+              )
+              with urllib.request.urlopen(req) as r:
+                  body = r.read()
+                  return json.loads(body) if body else {}
+
+          body = (
+              "<!-- ksu-pin-state\n" + state + "\n-->\n"
+              "### KernelSU-Next Pin-Lage\n\n"
+              f"- pin: `{pin_s}` -> upstream/dev: `{up_s}`\n"
+              f"- behind: **{behind}**, ahead: {ahead}\n"
+              f"- merge-tree: `{mt}`\n"
+          )
+          if conflicts:
+              body += "\nKonfliktdateien:\n```\n" + conflicts + "\n```\n"
+          body += (
+              "\nBump (manual, never force): "
+              "`cd KernelSU-Next && git fetch upstream && git merge FETCH_HEAD`, "
+              "dann Gitlink committen. Danach CI-Patch-Gate."
+          )
+
+          issues = api("GET", f"/repos/{repo}/issues?state=open&labels=ksu-upstream&per_page=1")
+          existing = issues[0]["number"] if issues else None
+
+          def extract_state(text):
+              m = re.search(r"<!-- ksu-pin-state\n(.*?)\n-->", text or "", re.S)
+              return m.group(1) if m else ""
+
+          if existing is None:
+              if clean:
+                  print("pin aktuell, kein offenes Issue — nichts zu tun")
+              else:
+                  created = api(
+                      "POST",
+                      f"/repos/{repo}/issues",
+                      {
+                          "title": "KSU-Next pin: upstream/dev ahead",
+                          "body": body,
+                          "labels": ["ksu-upstream"],
+                      },
+                  )
+                  print(f"::notice::Issue #{created.get('number')} angelegt (behind={behind}, {mt})")
+          else:
+              issue = api("GET", f"/repos/{repo}/issues/{existing}")
+              old_state = extract_state(issue.get("body") or "")
+              if old_state == state:
+                  print(f"Issue #{existing}: Lage unveraendert — kein Kommentar")
+              elif clean:
+                  api(
+                      "POST",
+                      f"/repos/{repo}/issues/{existing}/comments",
+                      {
+                          "body": "Pin ist wieder aktuell mit upstream/dev "
+                          "(merge-tree clean). Issue wird geschlossen."
+                      },
+                  )
+                  api("PATCH", f"/repos/{repo}/issues/{existing}", {"state": "closed"})
+                  print(f"::notice::Issue #{existing} geschlossen (pin aktuell)")
+              else:
+                  api("PATCH", f"/repos/{repo}/issues/{existing}", {"body": body})
+                  api(
+                      "POST",
+                      f"/repos/{repo}/issues/{existing}/comments",
+                      {"body": "Pin-Lage geändert:\n```\n" + state + "\n```"},
+                  )
+                  print(f"::notice::Issue #{existing} aktualisiert (Lage geaendert)")
+          PY
+
+          # Workflow-Exit: nur Werkzeugfehler (oben) ist rot. Behind/conflicts: gruen.
+          echo "::notice::pin-check done (behind=$BEHIND, $MT_STATUS) — Signal ist das Issue, nicht der Exit-Code"

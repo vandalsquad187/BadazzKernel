@@ -182,15 +182,18 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   Submodulpfad (`build-kernel.yml:238`); kein Tree-Pfad zeigt auf Root-`uapi/`,
   `drivers/kernelsu/` existiert auf main nicht (entsteht zur Build-Zeit aus dem
   Submodul mit eigenem `uapi/`), k6a-ctl nutzt keinen der Strings.
-- **KernelSU-Next-Pin: manuell bumpen, nie auto-force** — Submodul @
+- **KernelSU-Next-Pin: Dependabot-bumpbar, nie auto-force** — Submodul @
   `507203ee` auf Branch `dev-upstream-merge` (eigener Fork
-  `vandalsquad187/KernelSU-Next`, URL in `.gitmodules`; Fork-Default `dev`
-  liegt *hinter* dem Pin — kein Dependabot-`gitsubmodule`, das würde gegen
-  `dev` „downgraden“). Wöchentlicher `ksu-pin-check.yml` vergleicht nur mit
-  Upstream `KernelSU-Next/KernelSU-Next` `dev` und failt bei Behind
-  (Notify, kein Push). Bump: FF, bei Divergenz Merge von `upstream/dev` in
-  `dev-upstream-merge` (2026-11-21: 150 upstream-Commits, ours 127 ahead →
-  Merge `e7312bd2` + 4.14-Fix `7abf1c77`); danach CI-Patch-Gate
+  `vandalsquad187/KernelSU-Next`, URL + `branch =` in `.gitmodules`;
+  Fork-Default `dev` liegt *hinter* dem Pin — `branch = dev-upstream-merge`
+  sorgt dafür, dass Dependabot-`gitsubmodule` gegen diesen Branch und nicht
+  gegen `dev` bumppt). Wöchentlicher `ksu-pin-check.yml` vergleicht mit
+  Upstream `KernelSU-Next/KernelSU-Next` `dev` und prüft `git merge-tree`
+  (rc 0 sauber / 1 Konflikt mit Dateiliste / else = einziger roter Exit).
+  Signal ist ein offenes Issue mit Label `ksu-upstream` (Body = Lage,
+  Kommentar nur bei Änderung, kein neues pro Lauf); Behind alone failt den
+  Workflow nicht. Bump: Dependabot-PR (`ksu-bump`) oder manuell FF/Merge
+  auf `dev-upstream-merge`, danach CI-Patch-Gate
   (`patches/ksu-prctl-gate.patch` dry-run + 3 Assertions). Ausdrücklich
   abgelehnt: tägliches `reset --hard` + `push --force` auf `main`.
 - **Priority-UID-Filter: Scope USER-only** — Hooks nur in `PRIO_USER` /
