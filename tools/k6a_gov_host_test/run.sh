@@ -52,5 +52,8 @@ PIN=$(git -C "$ROOT" ls-tree HEAD KernelSU-Next | awk '{print substr($3,1,8)}')
 [ -n "$PIN" ] || { echo "DOC-DRIFT: Gitlink KernelSU-Next nicht lesbar (kein Git-Checkout?)"; exit 1; }
 grep -q "$PIN" "$README" || { echo "DOC-DRIFT: README nennt Submodul-Pin nicht $PIN"; exit 1; }
 grep -q "$PIN" "$ROOT/AGENTS.md" || { echo "DOC-DRIFT: AGENTS.md nennt Submodul-Pin nicht $PIN"; exit 1; }
+# THIRD_PARTY.md traegt den Voll-SHA (enthaelt den 8-stelligen Prefix).
+# Root-Datei — im Cone-Mode des host-test sparse-checkouts immer enthalten.
+grep -q "$PIN" "$ROOT/THIRD_PARTY.md" || { echo "DOC-DRIFT: THIRD_PARTY.md nennt Submodul-Pin nicht $PIN"; exit 1; }
 
 echo "DOC-DRIFT: OK (hysteresis $CODE_FAST/$CODE_NORM, version $VERCODE, cd_ladder=1, GAMING cdt=$G_CDT gpu=$G_GPU, BADAZZ v$BADAZZ, k6a-ctl v${K6A_CTL}, pin $PIN)"

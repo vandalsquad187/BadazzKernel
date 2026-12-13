@@ -11,10 +11,16 @@ on:
       - 'VERSION'
       - 'README.md'
       - 'AGENTS.md'
+      - 'THIRD_PARTY.md'
       - 'anykernel/**'
       - 'arch/arm64/configs/sweet_defconfig'
       - '.github/workflows/build-kernel.yml'
       - '.github/workflows/host-test.yml'
+      # Bump-relevante Pfade: gleiche Menge wie build-kernel pull_request,
+      # damit Dummy-PRs aus Dependabot/KSU-Bumps auch den Host-Test triggern.
+      - 'KernelSU-Next'
+      - 'patches/**'
+      - 'scripts/prepare-tree.sh'
   pull_request:
     paths:
       - 'drivers/thermal/k6a_gov/**'
@@ -22,10 +28,14 @@ on:
       - 'VERSION'
       - 'README.md'
       - 'AGENTS.md'
+      - 'THIRD_PARTY.md'
       - 'anykernel/**'
       - 'arch/arm64/configs/sweet_defconfig'
       - '.github/workflows/build-kernel.yml'
       - '.github/workflows/host-test.yml'
+      - 'KernelSU-Next'
+      - 'patches/**'
+      - 'scripts/prepare-tree.sh'
   workflow_dispatch:
 
 permissions:
