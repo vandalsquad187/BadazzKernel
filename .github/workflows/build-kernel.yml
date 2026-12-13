@@ -1,12 +1,18 @@
 # Build Kernel — Badazz-kernel for sweet
 # -----------------------------------------------------------
-# Läuft bei jedem Push auf main (ausser Doku-Änderungen) und
-# per workflow_dispatch.
+# Läuft bei jedem Push auf main (ausser Doku-Änderungen), bei
+# PRs gegen main, die KernelSU-Next/Patches/prepare-tree
+# aendern, und per workflow_dispatch.
 #
 # Ablauf:
 #   resync-miui : miui/test mit main synchen (X-ours, Push-Rechte)
-#   build       : aosp + miui bauen, ZIPs als Artefakte (keine Releases)
+#                 — NUR bei push/dispatch, nie bei PR (pusht sonst nie)
+#   build       : aosp (+ miui ausserhalb von PRs), ZIPs als Artefakte
 #   release     : NUR bei workflow_dispatch — Release mit beiden ZIPs + SHA256SUMS
+#
+# PR-Builds: nur aosp, Checkout = github.sha (Merge-Commit PR→main,
+# testet das spaetere Ergebnis). resync wird skipped; build laeuft
+# trotzdem (!cancelled() + result success|skipped).
 #
 # Rechte-Modell: workflow-weit contents:read; write nur in
 # resync-miui (Branch-Push) und release (Release-Erstellung).
@@ -20,6 +26,12 @@ on:
     paths-ignore:
       - '**.md'
       - 'docs/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'KernelSU-Next'
+      - 'patches/**'
+      - 'scripts/prepare-tree.sh'
   workflow_dispatch:
     inputs:
       draft:
@@ -44,6 +56,9 @@ jobs:
   resync-miui:
     name: Resync miui/test with main (X-ours)
     runs-on: ubuntu-24.04
+    # PRs duerfen miui/test nicht anfassen (Push waere der PR-Stand nicht,
+    # und der Job haette kein Recht auf den Fork-Merge-Ref).
+    if: github.event_name != 'pull_request'
     permissions:
       contents: write
     steps:
@@ -114,24 +129,35 @@ jobs:
       uapi: ${{ steps.ksu_ver.outputs.uapi }}
     strategy:
       matrix:
-        include:
-          - variant: aosp
-            ref: main
-          - variant: miui
-            ref: miui/test
+        # PR: nur aosp — miui/test enthielte den Bump nicht (Checkout-Ref
+        # wuerde auf miui/test zeigen). ausserhalb von PR: aosp + miui.
+        include: ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"variant":"aosp","ref":"main"}]'
+          || '[{"variant":"aosp","ref":"main"},{"variant":"miui","ref":"miui/test"}]') }}
       fail-fast: false
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    # !cancelled() statt always(): always() liefte auch bei abgebrochenem
+    # Workflow weiter und kollidiert mit concurrency cancel-in-progress.
+    # resync ist bei PRs skipped — das muss build weiterlaufen lassen;
+    # bei resync-Failure soll build NICHT laufen.
+    if: |
+      !cancelled() &&
+      (needs.resync-miui.result == 'success' || needs.resync-miui.result == 'skipped') &&
+      (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
 
     steps:
       # -------------------------------------------------------
       # Schritt 1: Repo auschecken
+      # PR: github.sha = Merge-Commit (PR gemergt in main) — testet
+      # das spaetere Ergebnis; im Summary so benennen. Pins im
+      # build-info stammen aus dem Gitlink dieses Merge-Standes.
+      # push/dispatch: matrix.ref (main bzw. miui/test).
       # -------------------------------------------------------
       - name: Checkout source (${{ matrix.variant }})
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           submodules: true
-          ref: ${{ matrix.ref }}
+          ref: ${{ github.event_name == 'pull_request' && github.sha || matrix.ref }}
 
       # -------------------------------------------------------
       # Schritt 1a: Baum vorbereiten (Submodul, NoMount, KSU-Patches)
@@ -466,6 +492,23 @@ jobs:
           echo "Kernel: Badazz-kernel v${VERSION}-badazz-build${{ github.run_number }}-$VARIANT"
           echo "KSU:    v${KSU_VER} (UAPIv${{ steps.ksu_ver.outputs.uapi }})"
           echo "ZIP:    Badazz-kernel-sweet-v${VERSION}-build${{ github.run_number }}-$VARIANT.zip"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "Checkout: Merge-Commit ${{ github.sha }} (PR nach main — testet das spaetere Ergebnis)"
+            echo "KSU-Pin (Gitlink des Merge-Standes): $(git rev-parse HEAD:KernelSU-Next)"
+            {
+              echo "### Build ($VARIANT) — PR"
+              echo "- **Checkout:** Merge-Commit \`${{ github.sha }}\` (PR → main)"
+              echo "- **KSU-Gitlink (Merge-Stand):** \`$(git rev-parse HEAD:KernelSU-Next)\`"
+              echo "- **Build:** v${VERSION}-build${{ github.run_number }}-$VARIANT"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Checkout: ${{ matrix.ref }} @ ${{ github.sha }}"
+            {
+              echo "### Build ($VARIANT)"
+              echo "- **Checkout:** \`${{ matrix.ref }}\` @ \`${{ github.sha }}\`"
+              echo "- **Build:** v${VERSION}-build${{ github.run_number }}-$VARIANT"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # -----------------------------------------------------------
   # Release: NUR bei workflow_dispatch (oder Tag-Push). Ein Push
