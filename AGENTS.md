@@ -194,8 +194,20 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   Kommentar nur bei Änderung, kein neues pro Lauf); Behind alone failt den
   Workflow nicht. Bump: Dependabot-PR (`ksu-bump`) oder manuell FF/Merge
   auf `dev-upstream-merge`, danach CI-Patch-Gate
-  (`patches/ksu-prctl-gate.patch` dry-run + 3 Assertions). Ausdrücklich
-  abgelehnt: tägliches `reset --hard` + `push --force` auf `main`.
+  (`patches/ksu-prctl-gate.patch` dry-run + 3 Assertions).
+  **Bump-Checkliste (Dependabot-`ksu`-PR):**
+  1. PR-Checks ansehen: `build-kernel` (aosp, Merge-Commit, Pin-Delta
+     im Summary) + `host-test` (167/0, Doc-Drift gegen neuen Pin).
+  2. Doc-Drift grün? Sonst auf dem **PR-Branch** committen:
+     8-stelligen Pin in `README.md`, `AGENTS.md`, `THIRD_PARTY.md`
+     nachziehen (Guard bleibt hart, kein Warn-Modus).
+  3. `scripts/prepare-tree.sh` + Patches gegen den neuen Pin:
+     CI `Prepare tree` / `Assert patches landed` muessen gruen sein.
+  4. UAPI-Delta im Build-Summary pruefen (`base -> new`) — UAPI-Wechsel
+     heißt Manager-APK + k6a-ctl gegenpruefen.
+  5. Merge, dann Push-Run auf main (resync + aosp + miui). Kein
+     `reset --hard`, kein Force auf `main`.
+  Ausdrücklich abgelehnt: tägliches `reset --hard` + `push --force` auf `main`.
 - **Priority-UID-Filter: Scope USER-only** — Hooks nur in `PRIO_USER` /
   `IOPRIO_WHO_USER` vor `find_user()` (`kernel/sys.c:244/316`,
   `block/ioprio.c:140/241`), upstream-identisch (Upstream-Heimat

@@ -271,6 +271,93 @@ jobs:
           echo "uapi=$UAPI" >> $GITHUB_OUTPUT
 
       # -------------------------------------------------------
+      # Schritt 4c: KSU-Pin-Delta base -> HEAD (UAPI + Commit-Zaehlung).
+      # Base: PR = HEAD^1 (Merge-Commit gegen main), push/dispatch = HEAD~1.
+      # Force-Push auf dev-upstream-merge kann den alten Pin aus der
+      # Historie reissen — dann WARNUNG + Delta ueberspringen, nicht rot.
+      # Beide SHAs mit voller Submodul-Historie, sonst stimmt
+      # 35000 + rev-list --count nicht (gleiche Formel wie Kbuild).
+      # -------------------------------------------------------
+      - name: KSU pin delta (base -> current)
+        id: ksu_delta
+        run: |
+          set -euo pipefail
+          NEW=$(git rev-parse HEAD:KernelSU-Next)
+          NEW_SHORT=$(printf '%s' "$NEW" | cut -c1-9)
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE=$(git rev-parse 'HEAD^1:KernelSU-Next' 2>/dev/null || true)
+          else
+            BASE=$(git rev-parse 'HEAD~1:KernelSU-Next' 2>/dev/null || true)
+          fi
+          BASE_SHORT=$(printf '%s' "${BASE:-none}" | cut -c1-9)
+
+          # Volle Submodul-Historie erzwingen (Shallow breche die Count-Formel)
+          if [ -f KernelSU-Next/.git/shallow ] || [ -f .git/modules/KernelSU-Next/shallow ]; then
+            git -C KernelSU-Next fetch --quiet --unshallow 2>/dev/null \
+              || git fetch --quiet --unshallow 2>/dev/null \
+              || echo "::warning::Submodul shallow — Count kann ungenau sein"
+          fi
+
+          if [ -z "$BASE" ] || [ "$BASE" = "$NEW" ]; then
+            echo "base=${BASE:-<keine>} new=$NEW_SHORT — kein Pin-Wechsel in diesem Commit"
+            {
+              echo "### KSU-Pin-Delta"
+              echo "- new: \`$NEW_SHORT\` (kein Delta — base == new oder keine base)"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "delta=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Base im Submodul erreichbar? (Force-Push-Fall)
+          if ! git -C KernelSU-Next cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            # Versuch: gezielt holen
+            git -C KernelSU-Next fetch --quiet origin "$BASE" 2>/dev/null || true
+          fi
+          if ! git -C KernelSU-Next cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "::warning::Base nicht erreichbar, Delta übersprungen (base=$BASE_SHORT new=$NEW_SHORT)"
+            {
+              echo "### KSU-Pin-Delta"
+              echo "- new: \`$NEW_SHORT\`"
+              echo "- base: \`$BASE_SHORT\` — **nicht erreichbar**, Delta übersprungen"
+              echo "- (Force-Push auf \`dev-upstream-merge\` kann den alten Pin reissen)"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "delta=skipped-base-unreachable" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Beide Commits muessen vollstaendig da sein — Count gegen Kbuild
+          BEHIND=$(git -C KernelSU-Next rev-list --count "${BASE}..${NEW}" 2>/dev/null || echo "?")
+          AHEAD=$(git -C KernelSU-Next rev-list --count "${NEW}..${BASE}" 2>/dev/null || echo "?")
+          UAPI_NEW="${{ steps.ksu_ver.outputs.uapi }}"
+          UAPI_BASE=$(git -C KernelSU-Next show "${BASE}:uapi/supercall.h" 2>/dev/null \
+            | grep -oE 'KERNEL_SU_UAPI_VERSION = [0-9]+' | grep -oE '[0-9]+$' || echo "?")
+          LOG=$(git -C KernelSU-Next log --oneline --no-decorate "${BASE}..${NEW}" 2>/dev/null | head -40 || true)
+          LOG_N=$(printf '%s\n' "$LOG" | sed '/^$/d' | wc -l | tr -d ' ')
+
+          {
+            echo "### KSU-Pin-Delta"
+            echo ""
+            echo "| | SHA | UAPI |"
+            echo "|---|---|---|"
+            echo "| base | \`$BASE_SHORT\` | ${UAPI_BASE} |"
+            echo "| new | \`$NEW_SHORT\` | ${UAPI_NEW} |"
+            echo ""
+            echo "- commits base..new: **${BEHIND}** (new ahead of base), reverse: ${AHEAD}"
+            if [ "$UAPI_BASE" != "$UAPI_NEW" ]; then
+              echo "- **UAPI-Wechsel: ${UAPI_BASE} -> ${UAPI_NEW}** — Manager-APK und k6a-ctl pruefen"
+            fi
+            if [ -n "$LOG" ]; then
+              echo "- letzte ${LOG_N} Commits:"
+              echo '```'
+              printf '%s\n' "$LOG"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "delta=ok base=$BASE_SHORT new=$NEW_SHORT behind=$BEHIND uapi=${UAPI_BASE}->${UAPI_NEW}" >> "$GITHUB_OUTPUT"
+          echo "pin-delta: $BASE_SHORT -> $NEW_SHORT (behind=$BEHIND, uapi ${UAPI_BASE}->${UAPI_NEW})"
+
+      # -------------------------------------------------------
       # Schritt 5: Kernel + Device Trees konfigurieren
       # -------------------------------------------------------
       - name: Configure kernel
