@@ -9,3 +9,19 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # KernelSU-Next-Pin: .gitmodules hat branch = dev-upstream-merge —
+  # Dependabot bumppt gegen diesen Branch, nicht gegen Fork-Default dev
+  # (der hinter dem Pin liegt und downgraden wuerde).
+  # PR triggert build-kernel (paths KernelSU-Next) + host-test;
+  # Doc-Drift-Guard (README/AGENTS/THIRD_PARTY) wird vor Merge auf dem
+  # PR-Branch nachgezogen — Guard bleibt hart, kein Warn-Modus.
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(ksu)"
+    labels:
+      - "ksu-bump"
+    open-pull-requests-limit: 3
