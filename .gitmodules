@@ -1,3 +1,4 @@
 [submodule "KernelSU-Next"]
 	path = KernelSU-Next
 	url = https://github.com/vandalsquad187/KernelSU-Next.git
+	branch = dev-upstream-merge
