@@ -77,3 +77,83 @@ su -c 'setsid nohup sh /data/adb/gov-logger.sh >/dev/null 2>&1 &'
 ```
 
 Probelauf Pflicht: Termux schließen, 60 s, wieder öffnen, PID+CSV prüfen.
+
+## Run 2 (13:53–14:18 lokal / 12:53–13:18Z) — ruckelfrei bei mehr Flaps
+
+gleiche Bedingungen (Akku aus, Helligkeit fest, kein Lüfter), **ohne**
+Autofahren/Fliegen — nur Runden mit langsameren Szenenwechseln.
+
+| | Run 1 | Run 2 |
+|--|--|--|
+| FPS (Nutzer) | 60→40, Ruckler Ende | **stabil 60, min 57, ruckelfrei** |
+| Szenen | Update + Auto/Flug | Runden ohne schnelle Wechsel |
+| Dwell g/l2/l3 (s) | 1020/400/80 | 750/590/160 |
+| Wechsel / thr-Δ | 12 / +8 | 12 / +9 |
+| l2↔l3-Flaps | 2 | **6** |
+| t max / bt max | 80/38 °C | 80/39 °C |
+| spike_drops | 0 | 0 |
+| erster thr+ | +15 min | **+9 min** |
+
+Verlauf Run 2: 13:01Z erstes thr+ (t=75); 13:03–13:04 2× g↔l2;
+13:08–13:13 **3× l2↔l3** (80↔71 °C); 13:16 3× g↔l2 am Rundenende,
+danach gaming (busy 11–20 %, Menü/Ende).
+
+**Einordnung (FPS-Kontext Nutzer):**
+- Run 2 hatte **mehr** Governor-Wechsel und war **glatter** als Run 1 →
+  sichtbarer Ruckler korreliert mit **FPS-Drop** (Szenenwechsel/Last),
+  **nicht** mit thr/Flap an sich.
+- Hypothese 3 („Oszillation = Ruckler") **abgeschwächt**: Flaps sind
+  reproduzierbar messbar, aber ohne FPS-Einbruch unsichtbar.
+- Hypothese 2 (fester Cap) nur noch unter „gleiche schwere Szenen"
+  sinnvoll vergleichbar — nicht über gleiche Dauer.
+- Hypothese 1 (Akku): 26→39 °C linear, nie gelatcht — unverändert
+  träges Signal.
+
+**Konsequenz für weitere Läufe:** Szenen-Mischung angleichen
+(Auto/Flug vs. nur Runden), nicht nur Dauer. Run 3 (Lüfter) offen.
+
+CSV: `/data/adb/gov-run2-20261210T131955Z.csv` + footer, Kopie
+`usr/tmp/opencode/gov-run2.csv`.
+
+## Run 3 (2026-12-12, ohne Lüfter, direkt hinter Run 2-Session, Auto/Flug)
+
+**Korrektur:** Keine Runde lief **mit** Lüfter. Lüfter nur zum
+**Vorkühlen vor Run 2** (10.12.). Run 3 ohne aktiven Lüfter, Start
+durch Ruhezeit kühler (Akku 26 °C, thr=0, Gov 42 °C). Logger
+07:52:21–08:17:56 lokal / 06:52–07:17Z, 150 ticks.
+
+| | Run 1 | Run 2 (vorgekühlt) | Run 3 (ohne Lüfter) |
+|--|--|--|--|
+| FPS (Nutzer) | 60→40 Ruckler | 60→57 glatt | **60→21→40 Ruckler** |
+| Szenen | Auto/Flug | nur Runden | **Auto/Flug** |
+| Dwell g/l2/l3 | 1020/400/80 | 750/590/160 | **1320/180/0** |
+| thr-Δ | +8 | +9 | +8 |
+| t max / bt max | 80/38 | 80/39 | 78/**36** |
+| erster thr+ | +15 min | +9 min | +18 min |
+| erster l3 | ja | ja | **nie** |
+| Osc g↔l2 / l2↔l3 | 9/2 | 5/6 | **10/0** |
+| spike_drops | 0 | 0 | 0 |
+
+Verlauf Run 3: Kaltphase bis ~07:09 (CPU 29–66 °C, thr=0, Akku 21–31 °C);
+07:10–07:17 **10× g↔l2** (kein l3), busy meist 60–80 %, Dips bei
+Szenenwechsel (07:11:06 busy=10 %, 07:16:34 =36 %).
+
+**Einordnung — Szenen schlagen alles andere:**
+- Run 3 ohne Lüfter, aber kühlerer Start → **kein l3**, bt max 36 °C —
+  trotzdem **schwerster FPS-Einbruch** (60→21→40) bei Auto/Flug.
+- Run 2 vorgekühlt, nur Runden, **mehr** Flaps, wärmer → **glatt**.
+- **Ruckler korreliert mit Szenenlast (Auto/Flug/Wechsel), nicht mit
+  thr-Level, l3 oder Lüfter.**
+- Hypothese 3 (Oszillation=sichtbarer Ruckler): **verworfen** —
+  Flaps sind Nebenprodukt der Last; sichtbar wird der Drop erst, wenn
+  die Szene selbst FPS einstürzt (Loading/Wechsel).
+- Hypothese 2 (fester Cap): nur noch bei gleichen schweren Szenen
+  prüfbar; Cap fixiert nicht das Loading-FPS.
+- Hypothese 1 (Akku): träges Signal (26→36 °C linear), nie Auslöser.
+
+**Offen:** Frame-Zähler pro Szene (SurfaceFlinger liefert nur
+Refresh-Period) oder Nutzer-Notizen. Governor-A/B nur bei gleichen
+Auto/Flug-Szenen.
+
+CSV: `/data/adb/gov-run3-*.csv` + footer; Kopie
+`usr/tmp/opencode/gov-run3.csv`.
