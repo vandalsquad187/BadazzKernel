@@ -589,31 +589,24 @@ static int k6a_spike_filter(int *t, int *t_peak, s32 *smooth, bool consensus)
     return spike;
 }
 
-static ssize_t cd_ladder_store(struct kobject *k, struct kobj_attribute *a, const char *b, size_t c) {
-    unsigned long v;
-    if (kstrtoul(b, 10, &v)) return -EINVAL;
-    if (v > 1) return -EINVAL;
-    mutex_lock(&gov->lock);
-    gov->cd_ladder = (v != 0);
-    mutex_unlock(&gov->lock);
-    gov_wake();
-    return c;
+/* Pure parse: 0 = ok (*v set), -EINVAL = reject. No sysfs/mutex/wake —
+ * the cd_ladder_store wrapper in k6a_gov.c applies the result. */
+static int cd_ladder_parse(const char *b, unsigned long *v) {
+    if (kstrtoul(b, 10, v)) return -EINVAL;
+    if (*v > 1) return -EINVAL;
+    return 0;
 }
 
-static ssize_t cd_silver_caps_store(struct kobject *k, struct kobj_attribute *a, const char *b, size_t c) {
-    u32 s2, s3, s4;
-    if (sscanf(b, "%u %u %u", &s2, &s3, &s4) != 3) return -EINVAL;
-    if (s2 > 2000000000 || s3 > 2000000000 || s4 > 2000000000)
+/* Pure parse: 0 = ok (s2/s3/s4 set), -EINVAL = reject. */
+static int cd_silver_caps_parse(const char *b, u32 *s2, u32 *s3, u32 *s4) {
+    if (sscanf(b, "%u %u %u", s2, s3, s4) != 3) return -EINVAL;
+    if (*s2 > 2000000000 || *s3 > 2000000000 || *s4 > 2000000000)
         return -EINVAL;
-    if ((s2 || s3 || s4) && (!s2 || !s3 || !s4))
+    if ((*s2 || *s3 || *s4) && (!*s2 || !*s3 || !*s4))
         return -EINVAL;
-    if (s2 < s3 || s3 < s4)
+    if (*s2 < *s3 || *s3 < *s4)
         return -EINVAL;
-    mutex_lock(&gov->lock);
-    gov->cd_l2_silver_max = s2; gov->cd_l3_silver_max = s3; gov->cd_l4_silver_max = s4;
-    mutex_unlock(&gov->lock);
-    gov_wake();
-    return c;
+    return 0;
 }
 
 #endif /* K6A_GOV_CORE_H */

@@ -256,58 +256,59 @@ static void s8_spike_filter(void) {
     CHECK(r == 1 && tp == 75, "tp=t+16 nicht geklemmt (tp=%d r=%d)", tp, r);
 }
 
-/* Build462: S9 — Sysfs-Store-Validierung gegen den echten Code. */
+/* Schritt 2: S9 — Parse-Validierung (Store-Wrapper wohnen in k6a_gov.c). */
 static void s9_store_validation(void) {
-    ssize_t r;
-    int w0, w1;
+    int r;
+    unsigned long v;
+    u32 s2, s3, s4;
     char buf[64];
-    struct kobject k; struct kobj_attribute a;
 
-    printf("S9 cd_ladder-Store: 1/0 ok, 2/Garbage/-abc -EINVAL\n");
-    fake_wakes = 0;
-    r = cd_ladder_store(&k, &a, "1\n", 2);
-    CHECK(r == 2 && gov->cd_ladder, "1 nicht akzeptiert (r=%zd)", r);
-    CHECK(fake_wakes == 1, "kein gov_wake bei gueltigem Write");
-    r = cd_ladder_store(&k, &a, "0\n", 2);
-    CHECK(r == 2 && !gov->cd_ladder, "0 nicht akzeptiert (r=%zd)", r);
-    w0 = fake_wakes;
-    r = cd_ladder_store(&k, &a, "2\n", 2);
-    CHECK(r == -EINVAL, "2 nicht abgelehnt (r=%zd)", r);
-    r = cd_ladder_store(&k, &a, "abc\n", 4);
-    CHECK(r == -EINVAL, "abc nicht abgelehnt (r=%zd)", r);
-    r = cd_ladder_store(&k, &a, "-1\n", 3);
-    CHECK(r == -EINVAL, "-1 nicht abgelehnt (r=%zd)", r);
-    CHECK(fake_wakes == w0, "gov_wake bei abgelehntem Write");
+    printf("S9 cd_ladder_parse: 1/0 ok, 2/Garbage/-abc -EINVAL\n");
+    r = cd_ladder_parse("1\n", &v);
+    CHECK(r == 0 && v == 1, "1 nicht akzeptiert (r=%d v=%lu)", r, v);
+    r = cd_ladder_parse("0\n", &v);
+    CHECK(r == 0 && v == 0, "0 nicht akzeptiert (r=%d v=%lu)", r, v);
+    r = cd_ladder_parse("2\n", &v);
+    CHECK(r == -EINVAL, "2 nicht abgelehnt (r=%d)", r);
+    r = cd_ladder_parse("abc\n", &v);
+    CHECK(r == -EINVAL, "abc nicht abgelehnt (r=%d)", r);
+    r = cd_ladder_parse("-1\n", &v);
+    CHECK(r == -EINVAL, "-1 nicht abgelehnt (r=%d)", r);
+    r = cd_ladder_parse("01\n", &v);
+    CHECK(r == 0 && v == 1, "01 nicht als 1 akzeptiert (r=%d v=%lu)", r, v);
+    r = cd_ladder_parse("1 0\n", &v);
+    CHECK(r == -EINVAL, "1 0 nicht abgelehnt (r=%d)", r);
+    r = cd_ladder_parse("", &v);
+    CHECK(r == -EINVAL, "leer nicht abgelehnt (r=%d)", r);
     gov->cd_ladder = true;
 
-    printf("S9 cd_silver_caps-Store: gueltig, partial-zero, aufsteigend, Bereich, 0 0 0\n");
+    printf("S9 cd_silver_caps_parse: gueltig, partial-zero, aufsteigend, Bereich, 0 0 0\n");
     snprintf(buf, sizeof(buf), "1708800 1555200 1324800\n");
-    fake_wakes = 0;
-    r = cd_silver_caps_store(&k, &a, buf, strlen(buf));
-    CHECK(r == (ssize_t)strlen(buf), "gueltige Caps abgelehnt (r=%zd)", r);
-    CHECK(gov->cd_l2_silver_max == 1708800 && gov->cd_l3_silver_max == 1555200 &&
-          gov->cd_l4_silver_max == 1324800, "Caps nicht angewandt (%u %u %u)",
-          gov->cd_l2_silver_max, gov->cd_l3_silver_max, gov->cd_l4_silver_max);
-    CHECK(fake_wakes == 1, "kein gov_wake bei gueltigen Caps");
-    w1 = fake_wakes;
+    r = cd_silver_caps_parse(buf, &s2, &s3, &s4);
+    CHECK(r == 0 && s2 == 1708800 && s3 == 1555200 && s4 == 1324800,
+          "gueltige Caps abgelehnt (r=%d %u %u %u)", r, s2, s3, s4);
     snprintf(buf, sizeof(buf), "1708800 0 1324800\n");
-    r = cd_silver_caps_store(&k, &a, buf, strlen(buf));
-    CHECK(r == -EINVAL, "partial-zero nicht abgelehnt (r=%zd)", r);
+    r = cd_silver_caps_parse(buf, &s2, &s3, &s4);
+    CHECK(r == -EINVAL, "partial-zero nicht abgelehnt (r=%d)", r);
     snprintf(buf, sizeof(buf), "1000 2000 3000\n");
-    r = cd_silver_caps_store(&k, &a, buf, strlen(buf));
-    CHECK(r == -EINVAL, "aufsteigend nicht abgelehnt (r=%zd)", r);
+    r = cd_silver_caps_parse(buf, &s2, &s3, &s4);
+    CHECK(r == -EINVAL, "aufsteigend nicht abgelehnt (r=%d)", r);
     snprintf(buf, sizeof(buf), "3000000000 2000000000 1000000000\n");
-    r = cd_silver_caps_store(&k, &a, buf, strlen(buf));
-    CHECK(r == -EINVAL, "out-of-range nicht abgelehnt (r=%zd)", r);
+    r = cd_silver_caps_parse(buf, &s2, &s3, &s4);
+    CHECK(r == -EINVAL, "out-of-range nicht abgelehnt (r=%d)", r);
     snprintf(buf, sizeof(buf), "1 2\n");
-    r = cd_silver_caps_store(&k, &a, buf, strlen(buf));
-    CHECK(r == -EINVAL, "zu wenige Werte nicht abgelehnt (r=%zd)", r);
-    CHECK(fake_wakes == w1, "gov_wake bei abgelehnten Caps");
+    r = cd_silver_caps_parse(buf, &s2, &s3, &s4);
+    CHECK(r == -EINVAL, "zu wenige Werte nicht abgelehnt (r=%d)", r);
     snprintf(buf, sizeof(buf), "0 0 0\n");
-    r = cd_silver_caps_store(&k, &a, buf, strlen(buf));
-    CHECK(r == (ssize_t)strlen(buf) && !gov->cd_l2_silver_max &&
-          !gov->cd_l3_silver_max && !gov->cd_l4_silver_max,
-          "0 0 0 (aus) nicht akzeptiert (r=%zd)", r);
+    r = cd_silver_caps_parse(buf, &s2, &s3, &s4);
+    CHECK(r == 0 && s2 == 0 && s3 == 0 && s4 == 0,
+          "0 0 0 (aus) nicht akzeptiert (r=%d)", r);
+    snprintf(buf, sizeof(buf), "2000000000 2000000000 2000000000\n");
+    r = cd_silver_caps_parse(buf, &s2, &s3, &s4);
+    CHECK(r == 0 && s2 == 2000000000, "Upper-Bound Caps abgelehnt (r=%d)", r);
+    snprintf(buf, sizeof(buf), "0 0 1\n");
+    r = cd_silver_caps_parse(buf, &s2, &s3, &s4);
+    CHECK(r == -EINVAL, "partial-zero s4!=0 nicht abgelehnt (r=%d)", r);
 }
 
 /* Build463: S10 — L4-Peak-Backstop gegen die Klemmen: der Roh-Peak
