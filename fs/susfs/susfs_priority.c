@@ -22,7 +22,7 @@ static struct susfs_priority_uid_filter_bitmap __rcu *priority_uid_filter_bitmap
 static DEFINE_MUTEX(susfs_mutex_lock_priority_uid_filter);
 static char *susfs_priority_app_strings = NULL;
 static atomic_t susfs_priority_app_strings_running = ATOMIC_INIT(0);
-static bool is_uid_filter_set_before = false;
+static bool is_uid_filter_set_before;
 
 static struct cred *susfs_switch_to_ksu_domain(void) {
 	struct cred *orig_cred = NULL;

@@ -458,7 +458,7 @@ void susfs_set_sus_path_uid_filter(void __user **user_info) {
 	struct cred *orig_cred = NULL;
 	size_t app_str_len = 0;
 	int err = 0;
-	static bool is_uid_filter_set_before = false;
+	static bool is_uid_filter_set_before;
 
 	info = kvmalloc(sizeof(*info), GFP_KERNEL | __GFP_ZERO);
 	if (!info) {
