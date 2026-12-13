@@ -133,6 +133,7 @@ static struct k6a_gov *gov;
 /* Fwd — definitions live in k6a_gov.c (I/O) / harness.c (host stubs) */
 static int read_bat_temp(int *celsius);
 static u32 gpu_table_locked(void);
+static void gov_wake(void);
 
 struct k6a_profile_def {
     u32 cd_l2_temp, cd_l3_temp, cd_l4_temp, cd_recover;
