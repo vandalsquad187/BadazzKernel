@@ -7,6 +7,11 @@ on:
   pull_request:
     paths: ['fs/susfs/**']
   workflow_dispatch:
+    inputs:
+      base:
+        description: 'Base commit/ref for the diff (SHA or ref)'
+        required: false
+        default: 'HEAD~1'
 
 permissions:
   contents: read
@@ -20,15 +25,76 @@ jobs:
         with:
           fetch-depth: 0
       - name: checkpatch (informativ, fs/susfs/**)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          INPUT_BASE: ${{ inputs.base }}
         run: |
-          BASE="origin/${{ github.event.before || 'main' }}"
-          git rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1 || BASE="origin/main"
-          FILES=$(git diff --name-only "$BASE" HEAD -- 'fs/susfs/' | grep '\.c$\|\.h$' || true)
+          set -euo pipefail
+
+          # --- BASE bestimmen (kein origin/-Präfix; origin/<sha> ist kein Ref) ---
+          case "$EVENT_NAME" in
+            pull_request)
+              BASE="${PR_BASE_SHA:-}"
+              ;;
+            workflow_dispatch)
+              BASE="${INPUT_BASE:-HEAD~1}"
+              ;;
+            push)
+              if [ -n "${EVENT_BEFORE:-}" ] && [ "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+                BASE="$EVENT_BEFORE"
+              else
+                BASE="HEAD~1"
+              fi
+              ;;
+            *)
+              BASE="HEAD~1"
+              ;;
+          esac
+
+          if [ -z "$BASE" ] || ! git rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1; then
+            echo "::warning::BASE '${BASE:-<leer>}' nicht erreichbar — fallback HEAD~1"
+            BASE="HEAD~1"
+          fi
+
+          HEAD_SHA=$(git rev-parse HEAD)
+          BASE_SHA=$(git rev-parse "$BASE")
+          DIFF=$(git diff --no-color "$BASE" HEAD -- 'fs/susfs/' || true)
+          if [ -n "$DIFF" ]; then
+            DIFF_LINES=$(printf '%s\n' "$DIFF" | wc -l | tr -d ' ')
+          else
+            DIFF_LINES=0
+          fi
+          FILES=$(git diff --name-only "$BASE" HEAD -- 'fs/susfs/' | grep -E '\.(c|h)$' || true)
+
+          {
+            echo "### susfs checkpatch"
+            echo ""
+            echo "- event: \`$EVENT_NAME\`"
+            echo "- BASE: \`$BASE\` → \`$BASE_SHA\`"
+            echo "- HEAD: \`$HEAD_SHA\`"
+            echo "- Diff-Zeilen (fs/susfs): **$DIFF_LINES**"
+            if [ -n "$FILES" ]; then
+              echo "- Dateien:"
+              printf '%s\n' "$FILES" | sed 's/^/  - /'
+            else
+              echo "- Dateien: _(keine .c/.h)_"
+            fi
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Selbstschutz: Push auf fs/susfs/**, aber Diff BASE..HEAD leer → Hohllauf
+          if [ "$EVENT_NAME" = "push" ] && [ "$DIFF_LINES" -eq 0 ]; then
+            echo "::warning::Push auf fs/susfs/**, aber Diff BASE..HEAD leer (BASE=$BASE_SHA HEAD=$HEAD_SHA) — BASE-Problem?"
+            echo "**WARNUNG:** leerer Diff trotz fs/susfs-Trigger." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
           if [ -z "$FILES" ]; then
-            echo "keine fs/susfs-Aenderungen" >> "$GITHUB_STEP_SUMMARY"
+            echo "Keine geaenderten .c/.h — checkpatch uebersprungen." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          for f in $FILES; do
-            scripts/checkpatch.pl --no-signoff --no-tree --file "$f" \
-              | tee -a "$GITHUB_STEP_SUMMARY" | grep -E "^total:" || true
-          done
+
+          # Diff-Modus: nur neu hinzugefuegte Zeilen (kein --file/Altfunde)
+          printf '%s\n' "$DIFF" | scripts/checkpatch.pl --no-signoff --no-tree - \
+            | tee -a "$GITHUB_STEP_SUMMARY" || true
