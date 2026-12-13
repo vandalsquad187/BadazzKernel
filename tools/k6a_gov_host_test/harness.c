@@ -21,6 +21,8 @@ static u64 fake_ms;
 #define pr_info(...)             ((void)0)
 #define pr_warn(...)             ((void)0)
 #define pr_warn_ratelimited(...) ((void)0)
+#define pr_info_ratelimited(...) ((void)0)
+#define pr_err_ratelimited(...) ((void)0)
 
 /* Build462: Stubs fuer die Sysfs-Store-Extraktion (S9).
  * kstrtoul reimplementiert die Kernel-Semantik (lib/kstrtox.c:
@@ -53,9 +55,12 @@ struct power_supply;   /* Build441: nur Pointer im struct k6a_gov */
 static int fake_batt_c = 30; static int fake_batt_err;
 static int read_bat_temp(int *c) { if (fake_batt_err) return -1; *c = fake_batt_c; return 0; }
 
+/* I/O stub — gpu_table_locked stays in k6a_gov.c; plan fns only call it */
+static u32 gpu_table_locked(void) { return 0; }
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
-#include "extracted.h"
+#include "k6a_gov_core.h"
 #pragma GCC diagnostic pop
 
 static struct k6a_gov G;

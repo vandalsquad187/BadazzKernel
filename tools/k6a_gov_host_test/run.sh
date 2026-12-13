@@ -3,11 +3,14 @@
 set -e
 cd "$(dirname "$0")"
 SRC="${1:-../../drivers/thermal/k6a_gov/k6a_gov.c}"
-python3 extract.py "$SRC" extracted.h
-gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -o k6a_host_test harness.c
+SRCDIR=$(dirname "$SRC")
+CORE="$SRCDIR/k6a_gov_core.h"
+[ -f "$CORE" ] || { echo "MISSING: $CORE"; exit 1; }
+gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -I"$SRCDIR" -o k6a_host_test harness.c
 ./k6a_host_test
 
 # Build454: Doc-Drift-Guard — dokumentierte Defaults/Versionsrefs gegen Code
+# (Searches k6a_gov.c AND k6a_gov_core.h — Schritt-1 Split.)
 README=../../README.md
 CODE_FAST=$(grep -o 'hysteresis_fast = [0-9][0-9]*' "$SRC" | head -1 | grep -o '[0-9]*$' || true)
 CODE_NORM=$(grep -o 'hysteresis_normal = [0-9][0-9]*' "$SRC" | head -1 | grep -o '[0-9]*$' || true)
@@ -20,9 +23,10 @@ RD_N=$(printf '%s\n' "$RD_LINE" | awk -F'default ' '{split($3,a,")"); print a[1]
 grep -q "$VERCODE" "$README" || { echo "DOC-DRIFT: README fehlt Kernel-Version $VERCODE"; exit 1; }
 
 # Doc-Drift-Guard Teil 2: cd_ladder-Default + GAMING cd_thresholds/gpu_caps gegen profiles[]
+# (profiles[] lives in k6a_gov_core.h after Schritt-1 split)
 grep -q 'gov->cd_ladder = true' "$SRC" || { echo "DOC-DRIFT: cd_ladder Code-Default fehlt (gov->cd_ladder = true)"; exit 1; }
 grep '`cd_ladder` | RW' "$README" | grep -q 'default 1' || { echo "DOC-DRIFT: README cd_ladder-Row fehlt 'default 1'"; exit 1; }
-G_NUMS=$(awk '/K6A_PROFILE_GAMING\]/{f=1} f{print; if(/},/) exit}' "$SRC" | sed 's/.*{//' | grep -o '[0-9][0-9]*' | tr '\n' ' ' | sed 's/ $//')
+G_NUMS=$(awk '/K6A_PROFILE_GAMING\]/{f=1} f{print; if(/},/) exit}' "$CORE" | sed 's/.*{//' | grep -o '[0-9][0-9]*' | tr '\n' ' ' | sed 's/ $//')
 G_CDT=$(printf '%s\n' "$G_NUMS" | awk '{print $1,$2,$3,$4,$5,$6,$7}')
 G_GPU=$(printf '%s\n' "$G_NUMS" | awk '{print $8,$9,$10}')
 RD_CDT=$(grep '`cd_thresholds` | RW' "$README" | grep -o '`[0-9][0-9 ]*`' | head -1 | tr -d '`')
@@ -49,4 +53,4 @@ PIN=$(git -C "$ROOT" ls-tree HEAD KernelSU-Next | awk '{print substr($3,1,8)}')
 grep -q "$PIN" "$README" || { echo "DOC-DRIFT: README nennt Submodul-Pin nicht $PIN"; exit 1; }
 grep -q "$PIN" "$ROOT/AGENTS.md" || { echo "DOC-DRIFT: AGENTS.md nennt Submodul-Pin nicht $PIN"; exit 1; }
 
-echo "DOC-DRIFT: OK (hysteresis $CODE_FAST/$CODE_NORM, version $VERCODE, cd_ladder=1, GAMING cdt=$G_CDT gpu=$G_GPU, BADAZZ v$BADAZZ, k6a-ctl v$K6A_CTL, pin $PIN)"
+echo "DOC-DRIFT: OK (hysteresis $CODE_FAST/$CODE_NORM, version $VERCODE, cd_ladder=1, GAMING cdt=$G_CDT gpu=$G_GPU, BADAZZ v$BADAZZ, k6a-ctl v${K6A_CTL}, pin $PIN)"
