@@ -1501,6 +1501,27 @@ static ssize_t poll_adaptive_store(struct kobject *k, struct kobj_attribute *a, 
 
 /* Build461: Feinleiter-Toggle — 1 = piecewise l2g->l3g->l4g (default),
  * 0 = flache 3-Stufen (Build459-Verhalten), A/B ohne Reflash. */
+/* Sysfs wrappers — parse lives in k6a_gov_core.h, apply+wake here. */
+static ssize_t cd_ladder_store(struct kobject *k, struct kobj_attribute *a, const char *b, size_t c) {
+    unsigned long v;
+    if (cd_ladder_parse(b, &v)) return -EINVAL;
+    mutex_lock(&gov->lock);
+    gov->cd_ladder = (v != 0);
+    mutex_unlock(&gov->lock);
+    gov_wake();
+    return c;
+}
+
+static ssize_t cd_silver_caps_store(struct kobject *k, struct kobj_attribute *a, const char *b, size_t c) {
+    u32 s2, s3, s4;
+    if (cd_silver_caps_parse(b, &s2, &s3, &s4)) return -EINVAL;
+    mutex_lock(&gov->lock);
+    gov->cd_l2_silver_max = s2; gov->cd_l3_silver_max = s3; gov->cd_l4_silver_max = s4;
+    mutex_unlock(&gov->lock);
+    gov_wake();
+    return c;
+}
+
 static ssize_t cd_ladder_show(struct kobject *k, struct kobj_attribute *a, char *b) {
     u32 v;
     mutex_lock(&gov->lock);
