@@ -204,7 +204,15 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   3. `scripts/prepare-tree.sh` + Patches gegen den neuen Pin:
      CI `Prepare tree` / `Assert patches landed` muessen gruen sein.
   4. UAPI-Delta im Build-Summary pruefen (`base -> new`) — UAPI-Wechsel
-     heißt Manager-APK + k6a-ctl gegenpruefen.
+     heißt: alten Manager invalidiert, **neuen Manager-CI-Build nötig und
+     vor dem Flash bereithalten** (APK von `build-manager-ci`, `versionName`
+     notieren); zusätzlich k6a-ctl gegenpruefen. Ohne passenden Manager
+     steht sonst ein frisch geflashter Kernel ohne funktionierenden Manager
+     da (UAPI-Mismatch → `GET_INFO`/Root-Detection tot). **Manager-Build
+     und Kernel-Pin muessen dieselbe UAPI tragen** — auch wenn beide Seiten
+     aktuell „7“ zeigen, kann ein reiner Upstream-Manager-Build (anderer
+     Commit als der Pin) bei naechstem UAPI-Bump auseinanderlaufen; im
+     Zweifel den Manager-CI-Build vom eigenen Fork/Pin bauen.
   5. Merge, dann Push-Run auf main (resync + aosp + miui). Kein
      `reset --hard`, kein Force auf `main`.
   Ausdrücklich abgelehnt: tägliches `reset --hard` + `push --force` auf `main`.
