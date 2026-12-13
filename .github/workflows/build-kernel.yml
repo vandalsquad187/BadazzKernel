@@ -344,7 +344,7 @@ jobs:
             echo ""
             echo "- commits base..new: **${BEHIND}** (new ahead of base), reverse: ${AHEAD}"
             if [ "$UAPI_BASE" != "$UAPI_NEW" ]; then
-              echo "- **UAPI-Wechsel: ${UAPI_BASE} -> ${UAPI_NEW}** — Manager-APK und k6a-ctl pruefen"
+              echo "- **UAPI-Wechsel: ${UAPI_BASE} -> ${UAPI_NEW}** — alter Manager invalidiert: **neuen Manager-CI-Build (`build-manager-ci`) vor dem Flash bereithalten**, zusätzlich k6a-ctl pruefen"
             fi
             if [ -n "$LOG" ]; then
               echo "- letzte ${LOG_N} Commits:"

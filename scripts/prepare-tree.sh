@@ -162,6 +162,8 @@ fi
 # --- 3) KSU-Patches ----------------------------------------------------
 # Idempotenz pro Patch: Reverse-Dry-run -> schon drauf, sonst Dry-run -> anwenden,
 # sonst passt es nicht mehr auf den gepinnten Submodul-Stand.
+# -F0: kein Fuzz (abgelehnt = Build bricht ab), Offset weiter erlaubt —
+# Dependent-Bump-Verschiebungen sollen hart failen, nicht unscharf landen.
 apply_one_patch() {
   local p="$1"
   if [ ! -f "$p" ]; then
@@ -172,12 +174,12 @@ apply_one_patch() {
     echo "prepare-tree: $p bereits angewendet"
     return 0
   fi
-  if patch -p1 --no-backup-if-mismatch --dry-run < "$p" >/dev/null 2>&1; then
+  if patch -p1 -F0 --no-backup-if-mismatch --dry-run < "$p" >/dev/null 2>&1; then
     echo "prepare-tree: $p anwenden"
-    patch -p1 --no-backup-if-mismatch < "$p"
+    patch -p1 -F0 --no-backup-if-mismatch < "$p"
     return 0
   fi
-  echo "prepare-tree: $p passt nicht auf den gepinnten Submodul-Stand" >&2
+  echo "prepare-tree: $p passt nicht auf den gepinnten Submodul-Stand (fuzz=0)" >&2
   return 1
 }
 
