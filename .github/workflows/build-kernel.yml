@@ -26,6 +26,10 @@ on:
     paths-ignore:
       - '**.md'
       - 'docs/**'
+      # Badazz-eigenes Tooling, nie im Kernel-Image — kein Full-Build noetig.
+      # host-test laeuft ueber eigenen Workflow weiter (k6a_gov_host_test paths).
+      - 'tools/gov-logger.sh'
+      - 'tools/k6a_gov_host_test/**'
   pull_request:
     branches: [main]
     paths:
@@ -667,7 +671,7 @@ jobs:
           } > body.md
 
       - name: Create Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: v${{ steps.ver.outputs.short }}-badazz-build${{ github.run_number }}
           name: "Badazz-kernel v${{ steps.ver.outputs.short }}-badazz-build${{ github.run_number }}"
