@@ -73,7 +73,7 @@ Quellstand damit auffindbar.
 ## 3. `KernelSU-Next/` — Submodul
 
 - Quelle: <https://github.com/vandalsquad187/KernelSU-Next>
-- **Pin: `572096dea4d2dda3af5f0658e13b93b730efdfa7`** (gitlink, AGENTS
+- **Pin: `312c4338d97b292d234e642e5aa87795582aedd8`** (gitlink, AGENTS
   „Working Agreements"). In den Flash-Images als gebauter Kernel enthalten.
 - Lizenz: GPLv3 (35149 B, sha256
   `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`).

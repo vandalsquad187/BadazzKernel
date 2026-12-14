@@ -177,13 +177,13 @@ nativ mit MT-Bridge-Fallback (Backup `~/.suroot/su.mt-bridge.bak`) — die
   darunter. Eigener Commit + eigener CI-Lauf (Lehre aus Build #497).
 - **Root-`uapi/` entfernt (4 Header, Commit `51838160bf23`)** — veraltetes
   KernelSU-UAPI: Root-`supercall.h` 180 Z. **ohne** `KERNEL_SU_UAPI_VERSION`,
-  Submodul-Fassung (`KernelSU-Next/uapi/supercall.h` @ `572096de`) 287 Z.
+  Submodul-Fassung (`KernelSU-Next/uapi/supercall.h` @ `312c4338`) 287 Z.
   **mit** Wert (UAPI 7), Diff 51 Z. (`+50/-1`). CI liest ausschließlich den
   Submodulpfad (`build-kernel.yml:238`); kein Tree-Pfad zeigt auf Root-`uapi/`,
   `drivers/kernelsu/` existiert auf main nicht (entsteht zur Build-Zeit aus dem
   Submodul mit eigenem `uapi/`), k6a-ctl nutzt keinen der Strings.
 - **KernelSU-Next-Pin: Dependabot-bumpbar, nie auto-force** — Submodul @
-  `572096de` auf Branch `dev-upstream-merge` (eigener Fork
+  `312c4338` auf Branch `dev-upstream-merge` (eigener Fork
   `vandalsquad187/KernelSU-Next`, URL + `branch =` in `.gitmodules`;
   Fork-Default `dev` liegt *hinter* dem Pin — `branch = dev-upstream-merge`
   sorgt dafür, dass Dependabot-`gitsubmodule` gegen diesen Branch und nicht
