@@ -137,7 +137,7 @@ Own clamp layer in `cpu_cooling.c`: under thermal pressure the CPU max level is 
    `/data/adb/k6a_gov.ko` (`/` is dm-verity read-only, so the module cannot live in `/system`).
    Do **not** use `ksud module install` for upgrades — `su -c` here runs with `CapBnd=0` and it
    fails with `Permission denied`; unpack and `mv` the files in as root instead.
-3.    Install **KernelSU-Next Manager** APK — one working build: CI run [`36750739326`](https://github.com/KernelSU-Next/KernelSU-Next/actions/runs/36750739326) (`2b31f718` → `v3.4.0-19-g2b31f718-spoofed`), **uapi 4** (our current kernel line runs **UAPI 7**, 4.14 direct-patch, submodule `572096de`). The spoofed build ships a **randomised applicationId** (it has been `gojcms.hgelex.jabkht`), so `pm list packages | grep ksu` finds nothing — identify it by `versionName` instead. CI `34252913097` still needs the pending `88feb68` 4.14 port
+3.    Install **KernelSU-Next Manager** APK — one working build: CI run [`49091211103`](https://github.com/KernelSU-Next/KernelSU-Next/actions/runs/49091211103) (`8d5f83e6` → `v3.4.2-409-g8d5f83e6-spoofed`), **uapi 7** (matches the kernel line: 4.14 direct-patch, submodule `572096de`). The spoofed build ships a **randomised applicationId** (currently `pphlcl.jhaeji.sehfxb`), so `pm list packages | grep ksu` finds nothing — identify it by `versionName` instead. A UAPI bump invalidates the previous manager: build a fresh CI APK **before** flashing the new kernel.
 4. (Required for auto-load) Install **[k6a-ctl](https://github.com/vandalsquad187/k6a-ctl/releases)**
    — `delegated=1`. Current release **v1.6.11**; without it nothing insmods `k6a_gov.ko` and the
    kernel falls back to the built-in legacy cooldown (thermal protection still works, just no
