@@ -25,3 +25,8 @@ updates:
     labels:
       - "ksu-bump"
     open-pull-requests-limit: 3
+    # Kein Third-Party-Release, sondern der eigene Fork-Branch
+    # dev-upstream-merge — GitHub-Default-Cooldown (3 Tage, seit 07/2026)
+    # filterte otherwise alle frischen Merge-Commits und erzeugte 0 PRs.
+    cooldown:
+      default-days: 0
