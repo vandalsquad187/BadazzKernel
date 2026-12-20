@@ -1,13 +1,24 @@
-# local build notes (Archiv)
-
-> Aus `AGENTS.md` ausgelagert beim Docs-Umbau 2026-11-19. Inhalt unverändert.
-> Local Build Notes (Termux): Syntax-Check-Rezept vor jedem Push
+# Local build notes (Termux)
 
 ## Local Build Notes (Termux)
 
 A full local kernel build is **not** possible here: `scripts/mod/modpost` fails to link against
 Termux/bionic `elf.h` (`ELF64_ST_TYPE` circular), there is no `bison`/`perl`, and no
-`aarch64-linux-gnu-gcc`. Builds go through CI instead. Use a targeted syntax check for edits:
+`aarch64-linux-gnu-gcc`. Builds go through CI instead.
+
+Before any push or targeted syntax check, prepare the same tree used by CI:
+
+```bash
+cd BadazzKernel
+bash scripts/prepare-tree.sh
+```
+
+The script initializes `KernelSU-Next`, integrates the pinned NoMount source, and applies the
+four repository patches under `patches/`. It is idempotent. Its `--no-submodule`,
+`--skip-nomount`, and `--skip-patches` switches are for isolated diagnostics only; CI builds
+use the script without switches.
+
+Use a targeted syntax check for edits:
 
 ```bash
 cd BadazzKernel && make ARCH=arm64 sweet_defconfig   # regenerates .config
